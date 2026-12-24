@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<part_info part_name="xc7a35tftg256-1">
+  <pins>
+    <pin index="0" name="clk" loc="N14" iostandard="LVCMOS33"/>
+    <pin index="1" name="resetn" loc="P6" iostandard="LVCMOS33"/>
+  </pins>
+</part_info>

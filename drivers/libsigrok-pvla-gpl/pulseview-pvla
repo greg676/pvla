@@ -1,0 +1,56 @@
+#!/bin/sh
+# PulseView 0.4.2 with the rebuilt libsigrok that contains the pvla driver.
+# Prefer PREFIX/bin/pulseview (PNG toolbar + PVLA trigger). Else distro 0.4.2.
+# Do not apt-upgrade past 0.4.2.
+set -eu
+SRC=$0
+if command -v readlink >/dev/null 2>&1; then
+	SRC=$(readlink -f -- "$0")
+fi
+HERE=$(CDPATH= cd -- "$(dirname "$SRC")" && pwd)
+PREFIX="${PVLA_SIGROK_PREFIX:-$HOME/.local/pvla-sigrok}"
+D3XX_DIR="${D3XX_DIR:-$HOME/ft601-host/d3xx/unpack/linux-arm-v8}"
+if [ -f "$HERE/pvla-decoder-path.sh" ]; then
+	# shellcheck source=pvla-decoder-path.sh
+	. "$HERE/pvla-decoder-path.sh"
+	pvla_export_driver_list
+	pvla_export_decoder_dir
+else
+	if [ -z "${SIGROK_DRIVER_LIST:-}" ]; then
+		export SIGROK_DRIVER_LIST="${PVLA_DRIVER_LIST:-fx2lafw,sipeed-slogic-analyzer,pvla}"
+	fi
+	if [ -z "${SIGROKDECODE_DIR:-}" ]; then
+		# Copied wrapper without helper: keep stock UART/I2C/SPI/Parallel.
+		for d in /usr/share/libsigrokdecode/decoders /usr/local/share/libsigrokdecode/decoders; do
+			if [ -d "$d/uart" ] && [ -d "$d/i2c" ] && [ -d "$d/spi" ] && [ -d "$d/parallel" ]; then
+				export SIGROKDECODE_DIR="$d"
+				break
+			fi
+		done
+	fi
+fi
+if [ ! -e "$PREFIX/lib/libsigrok.so.4" ] && [ ! -e "$PREFIX/lib/libsigrok.so" ]; then
+	echo "pvla libsigrok not found in $PREFIX" >&2
+	echo "Run: $HERE/install-jetson.sh  (from drivers/libsigrok-pvla-gpl)" >&2
+	exit 1
+fi
+if [ -d "$D3XX_DIR" ]; then
+	LD_LIBRARY_PATH="$D3XX_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+if [ -z "${FTD3XX_LIB:-}" ] && [ -f "$D3XX_DIR/libftd3xx.so" ]; then
+	export FTD3XX_LIB="$D3XX_DIR/libftd3xx.so"
+fi
+export LD_LIBRARY_PATH="$PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+if [ -z "${PVLA_TRIGGER_APPLET:-}" ] && [ -x "$HERE/pvla-trigger/pvla-trigger-applet" ]; then
+	export PVLA_TRIGGER_APPLET="$HERE/pvla-trigger/pvla-trigger-applet"
+fi
+# Prefer the 0.4.2 rebuild (durable PNG icons + PVLA trigger popup).
+if [ -x "$PREFIX/bin/pulseview" ]; then
+	PV_BIN="$PREFIX/bin/pulseview"
+else
+	PV_BIN=pulseview
+fi
+# -c / --clean: do not restore last session from ~/.local/share/pulseview.
+# Stock Add decoder popup. Do not pass -s / a .pvs. Do not wipe the shared
+# session dir (stock pulseview for the other LAs uses it).
+exec "$PV_BIN" -c "$@"

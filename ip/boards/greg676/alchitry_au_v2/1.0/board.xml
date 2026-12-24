@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<board schema_version="2.2"
+       vendor="greg676"
+       name="alchitry_au_v2"
+       display_name="Alchitry Au V2"
+       url="https://github.com/greg676/pvla"
+       preset_file="preset.xml">
+  <images>
+    <image name="alchitry_au_v2.png" display_name="Alchitry Au V2" sub_type="board">
+      <description>Alchitry Au V2 (xc7a35tftg256-1)</description>
+    </image>
+  </images>
+  <compatible_board_revisions>
+    <revision id="0">1.0</revision>
+  </compatible_board_revisions>
+  <file_version>1.0</file_version>
+  <description>Alchitry Au V2 (xc7a35tftg256-1) plus Ft+. 100 MHz oscillator, active-low reset. No DDR. Catalog IP pvla wires clk/rst in bd.tcl — not BoardRule 102.</description>
+  <parameters>
+  </parameters>
+  <jumpers>
+  </jumpers>
+  <components>
+    <component name="part0"
+               display_name="Artix-7 35T"
+               type="fpga"
+               part_name="xc7a35tftg256-1"
+               pin_map_file="part0_pins.xml"
+               vendor="xilinx"
+               spec_url="https://www.amd.com">
+      <description>XC7A35T-1FTG256 Artix-7 on Alchitry Au V2</description>
+      <interfaces>
+        <interface mode="slave"
+                   name="sys_clock"
+                   type="xilinx.com:signal:clock_rtl:1.0"
+                   of_component="sys_clock">
+          <parameters>
+            <parameter name="frequency" value="100000000"/>
+          </parameters>
+          <preferred_ips>
+            <preferred_ip vendor="xilinx.com" library="ip" name="clk_wiz" order="0"/>
+          </preferred_ips>
+          <port_maps>
+            <port_map logical_port="CLK" physical_port="clk" dir="in">
+              <pin_maps>
+                <pin_map port_index="0" component_pin="clk"/>
+              </pin_maps>
+            </port_map>
+          </port_maps>
+        </interface>
+        <interface mode="slave"
+                   name="reset"
+                   type="xilinx.com:signal:reset_rtl:1.0"
+                   of_component="reset">
+          <parameters>
+            <parameter name="rst_polarity" value="ACTIVE_LOW"/>
+          </parameters>
+          <preferred_ips>
+            <preferred_ip vendor="xilinx.com" library="ip" name="proc_sys_reset" order="0"/>
+          </preferred_ips>
+          <port_maps>
+            <port_map logical_port="RST" physical_port="resetn" dir="in">
+              <pin_maps>
+                <pin_map port_index="0" component_pin="resetn"/>
+              </pin_maps>
+            </port_map>
+          </port_maps>
+        </interface>
+      </interfaces>
+    </component>
+    <component name="sys_clock" display_name="System Clock" type="chip" sub_type="system_clock" major_group="Clocks">
+      <description>100 MHz LVCMOS oscillator on N14</description>
+    </component>
+    <component name="reset" display_name="Reset" type="chip" sub_type="reset" major_group="Reset">
+      <description>Active-low reset button on P6</description>
+    </component>
+  </components>
+  <jtag_chains>
+    <jtag_chain name="chain1">
+      <position name="0" component="part0"/>
+    </jtag_chain>
+  </jtag_chains>
+  <connections>
+    <connection name="part0_sys_clock" component1="part0" component2="sys_clock">
+      <connection_map name="part0_sys_clock_1" typical_delay="5" c1_st_index="0" c1_end_index="0" c2_st_index="0" c2_end_index="0"/>
+    </connection>
+    <connection name="part0_reset" component1="part0" component2="reset">
+      <connection_map name="part0_reset_1" typical_delay="5" c1_st_index="1" c1_end_index="1" c2_st_index="0" c2_end_index="0"/>
+    </connection>
+  </connections>
+  <ip_associated_rules>
+    <ip_associated_rule name="default">
+      <ip vendor="xilinx.com" library="ip" name="clk_wiz" ip_interface="CLK_IN1">
+        <associated_board_interfaces>
+          <associated_board_interface name="sys_clock" order="0"/>
+        </associated_board_interfaces>
+      </ip>
+      <ip vendor="xilinx.com" library="ip" name="proc_sys_reset" ip_interface="ext_reset_in">
+        <associated_board_interfaces>
+          <associated_board_interface name="reset" order="0"/>
+        </associated_board_interfaces>
+      </ip>
+    </ip_associated_rule>
+  </ip_associated_rules>
+</board>

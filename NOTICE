@@ -1,0 +1,13 @@
+PVLA
+Copyright (c) 2026 Greg Jackson
+
+The directories ip/, sim/, host/, examples/, and docs/ are licensed under the
+MIT License (see LICENSE).
+
+The directory drivers/libsigrok-pvla-gpl/ is licensed under the GNU General
+Public License version 3 or later (see drivers/libsigrok-pvla-gpl/LICENSE-GPLv3).
+That directory includes Sipeed sipeed-slogic-analyzer sources, which remain
+GPL-3.0-or-later.
+
+This split keeps the FPGA IP, Vivado wizard, and MIT host tools free of GPL
+driver code.

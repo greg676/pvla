@@ -1,0 +1,20 @@
+# PVLA — Alchitry Au V2 Ft+ FT601 SuperSpeed FIFO.
+# Match 0403:601f only. Do not tag FT2232 JTAG 0403:6010.
+#
+# Drop into /etc/udev/rules.d/ and reload:
+#   sudo cp 60-libsigrok-pvla.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+#
+# ID_SIGROK lets stock 61-libsigrok-uaccess / plugdev grant access.
+
+ACTION!="add|change", GOTO="libsigrok_pvla_end"
+SUBSYSTEM!="usb|usbmisc|usb_device", GOTO="libsigrok_pvla_end"
+
+ATTRS{idVendor}=="0403", ATTRS{idProduct}=="601f", ENV{ID_SIGROK}="1", MODE="0660", TAG+="uaccess"
+# Sipeed SLogic16U3 359f:3031 (same driver also Combo8 / SLogic32U3).
+ATTRS{idVendor}=="359f", ATTRS{idProduct}=="0300", ENV{ID_SIGROK}="1", MODE="0660", TAG+="uaccess"
+ATTRS{idVendor}=="359f", ATTRS{idProduct}=="3000", ENV{ID_SIGROK}="1", MODE="0660", TAG+="uaccess"
+ATTRS{idVendor}=="359f", ATTRS{idProduct}=="3031", ENV{ID_SIGROK}="1", MODE="0660", TAG+="uaccess"
+ATTRS{idVendor}=="359f", ATTRS{idProduct}=="3032", ENV{ID_SIGROK}="1", MODE="0660", TAG+="uaccess"
+
+LABEL="libsigrok_pvla_end"
