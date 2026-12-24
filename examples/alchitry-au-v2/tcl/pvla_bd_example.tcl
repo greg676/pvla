@@ -1,7 +1,7 @@
 # ── pvla_bd_example.tcl (Au V2) ─────────────────────────────────
 # Example Block Design: one PVLA on the proven Au+Ft+ PHY
 # (PR #18 Lucid WR, PR #19 4 KiB bursts). No FT601 nets on the canvas.
-# No NeoRV32. SRAM only (do not --write-flash).
+# SRAM only (do not --write-flash).
 #
 # Wires /sys_clock + /reset (board_part) or /clk + /rst_n (part only),
 # and s_axi_aclk when C_HAS_AXI=1, so validate_bd_design succeeds on

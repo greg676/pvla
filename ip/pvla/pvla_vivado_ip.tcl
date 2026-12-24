@@ -1,8 +1,7 @@
 # -- ================================================================================ --
 # -- PVLA - Vivado IP Packaging & Customization GUI Setup                             --
 # -- -------------------------------------------------------------------------------- --
-# -- Mirrors rtl/system_integration/neorv32_vivado_ip.tcl from stnolting/neorv32     --
-# -- (the catalog IP already used in this repo's Block Designs).                      --
+# -- Vivado catalog packaging: ipx::package_project, xgui pages, HDL generics.        --
 # --                                                                                  --
 # -- PHY RTL is the Lucid WR / 4 KiB burst core in ip/pvla/hdl/.                      --
 # -- Visible 4/8/16 packer. Fabric 8-bit pattern lock.                                --
@@ -57,8 +56,7 @@ set_property used_in_synthesis false [get_files -quiet *ftplus_ft601_impl.xdc]
 set_property top $ip_top [current_fileset]
 update_compile_order -fileset sources_1
 
-# Package in-place so <repo>/ip is a valid catalog path (like adding the
-# NEORV32 packaged_ip folder).
+# Package in-place so <repo>/ip is a valid catalog path.
 ipx::package_project -root_dir $ip_dir -vendor greg676 -library user \
   -taxonomy /UserIP -import_files false -set_current true -force
 
@@ -228,7 +226,7 @@ set_property enablement_tcl_expr {$C_INCLUDE_BR_XDC != 0} $f_br
 set_property enablement_tcl_expr {$C_PHY == 0 && $C_BOARD == 2} $f_auclk
 set_property enablement_tcl_expr {$C_PHY == 0 && ($C_BOARD == 0 || $C_BOARD == 1)} $f_ptclk
 
-# ── GUI (same helpers as NEORV32) ───────────────────────────────
+# ── GUI ─────────────────────────────────────────────────────────
 proc setup_ip_gui {} {
   proc set_param_properties {name {display_name ""} {tooltip ""} {enablement_expr ""} {value_expr ""}} {
     set param_spec [ipgui::get_guiparamspec -name $name -component [ipx::current_core]]
@@ -254,7 +252,7 @@ proc setup_ip_gui {} {
 
   set page [ipgui::add_page -name {General} -component [ipx::current_core] -display_name {General}]
   ipgui::add_static_text -name {About} -component [ipx::current_core] -parent $page \
-    -text {PVLA packs 4/8/16 channels into 32-bit FT601 USB words. All three packers exist; mux by width. Clocking Wizard (7 outs, enables): 400/200/100 MHz for 4/8/16 ch = 50 Mword/s USB. Not 800/400/200. Default: Au V2, internal counter, IOBUF 245, host OUT ARM/QUERY. 4 KiB WR-after-TXE. No DDR3. No NeoRV32.}
+    -text {PVLA packs 4/8/16 channels into 32-bit FT601 USB words. All three packers exist; mux by width. Clocking Wizard (7 outs, enables): 400/200/100 MHz for 4/8/16 ch = 50 Mword/s USB. Not 800/400/200. Default: Au V2, internal counter, IOBUF 245, host OUT ARM/QUERY. 4 KiB WR-after-TXE. No DDR3.}
 
   set g [ipgui::add_group -name {Capture} -component [ipx::current_core] -parent $page -display_name {Capture}]
   foreach n {C_NUM_CH C_INPUT_PATH C_DEFAULT_SOURCE C_PRETRIG_SAMPLES C_DEFAULT_POST} {

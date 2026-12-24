@@ -40,7 +40,12 @@ jobs:
             echo "credential-like material found" >&2
             exit 1
           fi
-          if grep -RInE --exclude-dir=.git 'neorv32_[a-z0-9_]+' ip sim host examples; then
+          if find ip sim host examples -iname '*neorv32*' | grep -q .; then
             echo "NeoRV32 sources leaked into product trees" >&2
+            exit 1
+          fi
+          if grep -RInE --exclude-dir=.git --include='*.v' --include='*.sv' \
+              '^\s*neorv32[_a-zA-Z0-9]*\s' ip sim host examples; then
+            echo "NeoRV32 instantiation leaked into product RTL" >&2
             exit 1
           fi

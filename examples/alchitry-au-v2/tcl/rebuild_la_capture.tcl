@@ -1,5 +1,5 @@
 # Recreates the Au V2 LA capture bitstream (xc7a35t + Ft+ V2).
-# Same PR #18 PHY as loopback. No NeoRV32. SRAM only (do not --write-flash).
+# Same PR #18 PHY as loopback. SRAM only (do not --write-flash).
 # 8 ch / 200 MS/s packed wrapping counter = 50 Mword/s USB.
 # Cascaded 4 KiB FIFO36: start dump at occupancy >= 1024, WR-held 1024.
 # After that burst: hold WR, host OUT command, status IN, re-ARM. IOBUF 245.

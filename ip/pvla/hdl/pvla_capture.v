@@ -14,7 +14,7 @@
 // 14:51 dump: start at queued >= 1024, xfer always. Not
 // filled[rd_bank] && pp_valid (04806aa 0 USB). Do not pause packer.
 //
-// Does not touch DDR3 / MIG / NeoRV32.
+// Does not touch DDR3 / MIG.
 module pvla_capture #(
     parameter integer C_PHY             = 0,
     parameter integer C_HAS_AXI         = 0,

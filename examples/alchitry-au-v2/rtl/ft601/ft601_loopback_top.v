@@ -1,7 +1,7 @@
 `timescale 1ns / 1ps
 // Dedicated FT601 USB3 32-bit 245 echo top for Alchitry Au V2 + Ft+.
 // Same RTL as the Pt 245 loopback; Au package pins live in XDC.
-// Not a multi-channel LA. Does not instantiate NeoRV32.
+// Not a multi-channel LA.
 //
 // MODE: "LOOPBACK" (default), "TX_ONLY", or "RX_ONLY" (set from TCL).
 module ft601_loopback_top #(

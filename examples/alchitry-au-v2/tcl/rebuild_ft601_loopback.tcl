@@ -1,5 +1,5 @@
 # Recreates FT601 245 tests for Alchitry Au (xc7a35t) + Ft+ V2.
-# No NeoRV32. SRAM bitstream only (do not --write-flash).
+# SRAM bitstream only (do not --write-flash).
 #
 # From examples/alchitry-au-v2:
 #   vivado -mode batch -source tcl/rebuild_ft601_loopback.tcl

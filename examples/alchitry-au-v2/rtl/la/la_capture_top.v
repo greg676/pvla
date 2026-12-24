@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps
 // Dedicated 8-channel LA capture top for Alchitry Au V2 + Ft+.
-// Same FT601 pads as the 245 loopback. Does not instantiate NeoRV32.
+// Same FT601 pads as the 245 loopback.
 // Cascaded FIFO36E1 (8 KiB) in front of the PR #18 PHY. Dump starts at
 // occupancy >= 1024 (14:51 live wrap), WR-held 1024. Sampler never stalls
 // on TXE. Packed wrapping 8-bit counter at 8 ch / 200 MS/s = 50 Mword/s

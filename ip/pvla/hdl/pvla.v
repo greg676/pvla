@@ -3,7 +3,7 @@
 //
 // Educational 4/8/16-channel packer: N samples fill one 32-bit USB word.
 // All three packers live; Clocking Wizard 400/200/100 MHz for 4/8/16 ch.
-// Au V2 + Ft+ FT601 first. SRAM/BRAM only. No DDR3, no QSPI, no NeoRV32.
+// Au V2 + Ft+ FT601 first. SRAM/BRAM only. No DDR3, no QSPI.
 //
 // C_PHY        0 = FT601 (default)   1 = STREAM (m_axis_* for another PHY)
 // C_BOARD      0 = PT_ALPHA  1 = PT_V2  2 = AU_V2 (default)
