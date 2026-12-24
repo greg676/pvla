@@ -1,0 +1,15 @@
+Sipeed sipeed-slogic-analyzer overlay for libsigrok 0.5.2
+=========================================================
+
+Source: https://github.com/sipeed/libsigrok  branch slogic-dev
+  src/hardware/sipeed-slogic-analyzer/{api.c,protocol.c,protocol.h,slogic/*}
+
+License: GNU GPL v3 or later (same as libsigrok 0.5.2). Compatible to overlay.
+
+compat-0.5.2.h is ours: shims for helpers that exist in later libsigrok
+(sr_channel_group_new, std_i32_idx, std_session_send_df_trigger).
+Do not shim sr_dev_inst_user_new or sr_session_trigger_get — already in
+0.5.2 include/libsigrok/proto.h.
+
+Connect driver id: sipeed-slogic-analyzer
+SLogic16U3 USB: 359f:3031

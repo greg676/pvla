@@ -1,0 +1,46 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y iverilog verilator gcc make python3 gitleaks
+      - name: IP structural check
+        run: |
+          python3 ip/pvla/scripts/check_pvla_ip.py
+          python3 ip/pvla/scripts/tb_pvla_word_packer.py
+      - name: RTL lint and simulation
+        run: |
+          verilator --lint-only -Wall -Wno-fatal --top-module pvla_word_packer ip/pvla/hdl/pvla_word_packer.v
+          verilator --lint-only -Wall -Wno-fatal --top-module la_pattern_cmp ip/pvla/hdl/la_pattern_cmp.v
+          verilator --lint-only -Wall -Wno-fatal --top-module pvla_internal_src ip/pvla/hdl/pvla_internal_src.v
+          make -C sim/la test
+          sh sim/compile_ip.sh
+      - name: Host self-tests
+        run: |
+          python3 host/ft601-capture/ft601_capture.py --self-test
+          python3 host/ft601-loopback/ft601_loopback.py --self-test
+          python3 -m py_compile host/common/ft601_usb.py host/trigger/*.py
+      - name: GPL driver host checks
+        run: make -C drivers/libsigrok-pvla-gpl test
+      - name: Secret scan
+        run: gitleaks detect --source . --no-git --redact --verbose
+      - name: Forbidden tree scan
+        run: |
+          if grep -RInE --exclude-dir=.git --exclude-dir=docs/media \
+              'BEGIN (RSA |OPENSSH )?PRIVATE KEY|AKIA[0-9A-Z]{16}' .; then
+            echo "credential-like material found" >&2
+            exit 1
+          fi
+          if grep -RInE --exclude-dir=.git 'neorv32_[a-z0-9_]+' ip sim host examples; then
+            echo "NeoRV32 sources leaked into product trees" >&2
+            exit 1
+          fi

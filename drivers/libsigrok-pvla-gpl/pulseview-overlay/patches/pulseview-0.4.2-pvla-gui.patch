@@ -1,0 +1,286 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -261,6 +261,7 @@
+ 	pv/dialogs/inputoutputoptions.cpp
+ 	pv/dialogs/settings.cpp
+ 	pv/dialogs/storeprogress.cpp
++	pv/dialogs/pvlatrigger.cpp
+ 	pv/popups/deviceoptions.cpp
+ 	pv/popups/channels.cpp
+ 	pv/prop/bool.cpp
+@@ -326,6 +327,7 @@
+ 	pv/dialogs/inputoutputoptions.hpp
+ 	pv/dialogs/settings.hpp
+ 	pv/dialogs/storeprogress.hpp
++	pv/dialogs/pvlatrigger.hpp
+ 	pv/popups/channels.hpp
+ 	pv/popups/deviceoptions.hpp
+ 	pv/prop/bool.hpp
+--- a/pulseview.qrc
++++ b/pulseview.qrc
+@@ -1,8 +1,10 @@
+ <RCC>
+     <qresource prefix="/">
+ 	<file>icons/add-decoder.svg</file>
++	<file>icons/add-decoder.png</file>
+ 	<file>icons/application-exit.png</file>
+ 	<file>icons/channels.svg</file>
++	<file>icons/channels.png</file>
+ 	<file>icons/decoder-delete.svg</file>
+ 	<file>icons/decoder-hidden.svg</file>
+ 	<file>icons/decoder-shown.svg</file>
+@@ -25,6 +27,8 @@
+ 	<file>icons/status-grey.svg</file>
+ 	<file>icons/status-red.svg</file>
+ 	<file>icons/show-cursors.svg</file>
++	<file>icons/show-cursors.png</file>
++	<file>icons/pvla-trigger.png</file>
+ 	<file>icons/trigger-change.svg</file>
+ 	<file>icons/trigger-falling.svg</file>
+ 	<file>icons/trigger-high.svg</file>
+--- a/pv/mainwindow.cpp
++++ b/pv/mainwindow.cpp
+@@ -506,8 +506,7 @@
+ 
+ 	// Set up the tab area
+ 	new_session_button_ = new QToolButton();
+-	new_session_button_->setIcon(QIcon::fromTheme("document-new",
+-		QIcon(":/icons/document-new.png")));
++	new_session_button_->setIcon(QIcon(":/icons/document-new.png"));
+ 	new_session_button_->setToolTip(tr("Create New Session"));
+ 	new_session_button_->setAutoRaise(true);
+ 
+@@ -520,8 +519,7 @@
+ 	run_stop_shortcut_->setAutoRepeat(false);
+ 
+ 	settings_button_ = new QToolButton();
+-	settings_button_->setIcon(QIcon::fromTheme("preferences-system",
+-		QIcon(":/icons/preferences-system.png")));
++	settings_button_->setIcon(QIcon(":/icons/preferences-system.png"));
+ 	settings_button_->setToolTip(tr("Settings"));
+ 	settings_button_->setAutoRaise(true);
+ 
+--- a/pv/toolbars/mainbar.cpp
++++ b/pv/toolbars/mainbar.cpp
+@@ -41,6 +41,7 @@
+ #include <pv/devices/sessionfile.hpp>
+ #include <pv/dialogs/connect.hpp>
+ #include <pv/dialogs/inputoutputoptions.hpp>
++#include <pv/dialogs/pvlatrigger.hpp>
+ #include <pv/dialogs/storeprogress.hpp>
+ #include <pv/mainwindow.hpp>
+ #include <pv/popups/channels.hpp>
+@@ -64,6 +65,7 @@
+ using std::min;
+ using std::pair;
+ using std::set;
++using std::dynamic_pointer_cast;
+ using std::shared_ptr;
+ using std::string;
+ using std::vector;
+@@ -111,6 +113,8 @@
+ #ifdef ENABLE_DECODE
+ 	, add_decoder_button_(new QToolButton())
+ #endif
++	, pvla_trigger_button_(new QToolButton())
++	, pvla_trigger_button_action_(nullptr)
+ {
+ 	setObjectName(QString::fromUtf8("MainBar"));
+ 
+@@ -118,14 +122,14 @@
+ 
+ 	// Actions
+ 	action_new_view_->setText(tr("New &View"));
+-	action_new_view_->setIcon(QIcon::fromTheme("window-new",
+-		QIcon(":/icons/window-new.png")));
++	action_new_view_->setIcon(QIcon(":/icons/window-new.png"));
++	action_new_view_->setToolTip(tr("New View"));
+ 	connect(action_new_view_, SIGNAL(triggered(bool)),
+ 		this, SLOT(on_actionNewView_triggered()));
+ 
+ 	action_open_->setText(tr("&Open..."));
+-	action_open_->setIcon(QIcon::fromTheme("document-open",
+-		QIcon(":/icons/document-open.png")));
++	action_open_->setIcon(QIcon(":/icons/document-open.png"));
++	action_open_->setToolTip(tr("Open"));
+ 	action_open_->setShortcut(QKeySequence(Qt::CTRL + Qt::Key_O));
+ 	connect(action_open_, SIGNAL(triggered(bool)),
+ 		this, SLOT(on_actionOpen_triggered()));
+@@ -135,8 +139,8 @@
+ 		this, SLOT(on_actionRestoreSetup_triggered()));
+ 
+ 	action_save_as_->setText(tr("&Save As..."));
+-	action_save_as_->setIcon(QIcon::fromTheme("document-save-as",
+-		QIcon(":/icons/document-save-as.png")));
++	action_save_as_->setIcon(QIcon(":/icons/document-save-as.png"));
++	action_save_as_->setToolTip(tr("Save As"));
+ 	action_save_as_->setShortcut(QKeySequence(Qt::CTRL + Qt::Key_S));
+ 	connect(action_save_as_, SIGNAL(triggered(bool)),
+ 		this, SLOT(on_actionSaveAs_triggered()));
+@@ -223,7 +227,7 @@
+ 
+ 	// Setup the decoder button
+ #ifdef ENABLE_DECODE
+-	add_decoder_button_->setIcon(QIcon(":/icons/add-decoder.svg"));
++	add_decoder_button_->setIcon(QIcon(":/icons/add-decoder.png"));
+ 	add_decoder_button_->setPopupMode(QToolButton::InstantPopup);
+ 	add_decoder_button_->setToolTip(tr("Add protocol decoder"));
+ 	add_decoder_button_->setShortcut(QKeySequence(Qt::Key_D));
+@@ -232,6 +236,11 @@
+ 		this, SLOT(on_add_decoder_clicked()));
+ #endif
+ 
++	pvla_trigger_button_->setIcon(QIcon(":/icons/pvla-trigger.png"));
++	pvla_trigger_button_->setToolTip(tr("Pattern / decoder trigger (PVLA)"));
++	connect(pvla_trigger_button_, SIGNAL(clicked()),
++		this, SLOT(on_pvla_trigger_clicked()));
++
+ 	connect(&sample_count_, SIGNAL(value_changed()),
+ 		this, SLOT(on_sample_count_changed()));
+ 	connect(&sample_rate_, SIGNAL(value_changed()),
+@@ -242,11 +251,10 @@
+ 	set_capture_state(pv::Session::Stopped);
+ 
+ 	configure_button_.setToolTip(tr("Configure Device"));
+-	configure_button_.setIcon(QIcon::fromTheme("preferences-system",
+-		QIcon(":/icons/preferences-system.png")));
++	configure_button_.setIcon(QIcon(":/icons/preferences-system.png"));
+ 
+ 	channels_button_.setToolTip(tr("Configure Channels"));
+-	channels_button_.setIcon(QIcon(":/icons/channels.svg"));
++	channels_button_.setIcon(QIcon(":/icons/channels.png"));
+ 
+ 	add_toolbar_widgets();
+ 
+@@ -495,6 +503,8 @@
+ 
+ 	// Hide the widgets if no device is selected
+ 	channels_button_action_->setVisible(!!device);
++	if (pvla_trigger_button_action_)
++		pvla_trigger_button_action_->setVisible(false);
+ 	if (!device) {
+ 		configure_button_action_->setVisible(false);
+ 		sample_count_.show_none();
+@@ -515,6 +525,9 @@
+ 	Channels *const channels = new Channels(session_, this);
+ 	channels_button_.set_popup(channels);
+ 
++	if (pvla_trigger_button_action_)
++		pvla_trigger_button_action_->setVisible(selected_device_is_pvla());
++
+ 	// Update supported options.
+ 	sample_count_supported_ = false;
+ 
+@@ -862,6 +875,30 @@
+ 	show_decoder_selector(&session_);
+ }
+ 
++bool MainBar::selected_device_is_pvla() const
++{
++	const shared_ptr<devices::Device> device = session_.device();
++	if (!device)
++		return false;
++	shared_ptr<devices::HardwareDevice> hw =
++		dynamic_pointer_cast<devices::HardwareDevice>(device);
++	if (!hw || !hw->hardware_device() || !hw->hardware_device()->driver())
++		return false;
++	return hw->hardware_device()->driver()->name() == "pvla";
++}
++
++void MainBar::on_pvla_trigger_clicked()
++{
++	if (!selected_device_is_pvla()) {
++		QMessageBox::information(this, tr("PVLA trigger"),
++			tr("Pattern / decoder trigger is PVLA-only. fx2lafw and "
++			"SLogic keep the stock USB backends."));
++		return;
++	}
++	dialogs::PvlaTrigger *dlg = new dialogs::PvlaTrigger(this);
++	dlg->show();
++}
++
+ void MainBar::add_toolbar_widgets()
+ {
+ 	addWidget(new_view_button_);
+@@ -881,6 +918,8 @@
+ 	addSeparator();
+ 	addWidget(add_decoder_button_);
+ #endif
++	pvla_trigger_button_action_ = addWidget(pvla_trigger_button_);
++	pvla_trigger_button_action_->setVisible(false);
+ }
+ 
+ bool MainBar::eventFilter(QObject *watched, QEvent *event)
+--- a/pv/toolbars/mainbar.hpp
++++ b/pv/toolbars/mainbar.hpp
+@@ -115,6 +115,7 @@
+ 	void update_device_config_widgets();
+ 	void commit_sample_rate();
+ 	void commit_sample_count();
++	bool selected_device_is_pvla() const;
+ 
+ private Q_SLOTS:
+ 	void show_session_error(const QString text, const QString info_text);
+@@ -144,6 +145,8 @@
+ 
+ 	void on_add_decoder_clicked();
+ 
++	void on_pvla_trigger_clicked();
++
+ protected:
+ 	void add_toolbar_widgets();
+ 
+@@ -182,6 +185,8 @@
+ #ifdef ENABLE_DECODE
+ 	QToolButton *add_decoder_button_;
+ #endif
++	QToolButton *pvla_trigger_button_;
++	QAction *pvla_trigger_button_action_;
+ };
+ 
+ } // namespace toolbars
+--- a/pv/views/trace/standardbar.cpp
++++ b/pv/views/trace/standardbar.cpp
+@@ -52,34 +52,35 @@
+ 
+ 	// Actions
+ 	action_view_zoom_in_->setText(tr("Zoom &In"));
+-	action_view_zoom_in_->setIcon(QIcon::fromTheme("zoom-in",
+-		QIcon(":/icons/zoom-in.png")));
++	action_view_zoom_in_->setIcon(QIcon(":/icons/zoom-in.png"));
++	action_view_zoom_in_->setToolTip(tr("Zoom In"));
+ 	// simply using Qt::Key_Plus shows no + in the menu
+ 	action_view_zoom_in_->setShortcut(QKeySequence::ZoomIn);
+ 	connect(action_view_zoom_in_, SIGNAL(triggered(bool)),
+ 		this, SLOT(on_actionViewZoomIn_triggered()));
+ 
+ 	action_view_zoom_out_->setText(tr("Zoom &Out"));
+-	action_view_zoom_out_->setIcon(QIcon::fromTheme("zoom-out",
+-		QIcon(":/icons/zoom-out.png")));
++	action_view_zoom_out_->setIcon(QIcon(":/icons/zoom-out.png"));
++	action_view_zoom_out_->setToolTip(tr("Zoom Out"));
+ 	action_view_zoom_out_->setShortcut(QKeySequence::ZoomOut);
+ 	connect(action_view_zoom_out_, SIGNAL(triggered(bool)),
+ 		this, SLOT(on_actionViewZoomOut_triggered()));
+ 
+ 	action_view_zoom_fit_->setCheckable(true);
+ 	action_view_zoom_fit_->setText(tr("Zoom to &Fit"));
+-	action_view_zoom_fit_->setIcon(QIcon::fromTheme("zoom-fit-best",
+-		QIcon(":/icons/zoom-fit-best.png")));
++	action_view_zoom_fit_->setIcon(QIcon(":/icons/zoom-fit-best.png"));
++	action_view_zoom_fit_->setToolTip(tr("Zoom to Fit"));
+ 	action_view_zoom_fit_->setShortcut(QKeySequence(Qt::Key_F));
+ 	connect(action_view_zoom_fit_, SIGNAL(triggered(bool)),
+ 		this, SLOT(on_actionViewZoomFit_triggered(bool)));
+ 
+ 	action_view_show_cursors_->setCheckable(true);
+-	action_view_show_cursors_->setIcon(QIcon(":/icons/show-cursors.svg"));
++	action_view_show_cursors_->setIcon(QIcon(":/icons/show-cursors.png"));
+ 	action_view_show_cursors_->setShortcut(QKeySequence(Qt::Key_C));
+ 	connect(action_view_show_cursors_, SIGNAL(triggered(bool)),
+ 		this, SLOT(on_actionViewShowCursors_triggered()));
+ 	action_view_show_cursors_->setText(tr("Show &Cursors"));
++	action_view_show_cursors_->setToolTip(tr("Show Cursors"));
+ 
+ 	action_sdm_last_->setIcon(QIcon(":/icons/view-displaymode-last_segment.svg"));
+ 	action_sdm_last_->setText(tr("Display last segment only"));

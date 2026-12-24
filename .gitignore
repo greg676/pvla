@@ -1,0 +1,56 @@
+# Vivado generated files
+*.cache/
+*.hw/
+*.ioplanning/
+*.ip_user_files/
+*.runs/
+*.sim/
+*.gen/
+*.jou
+*.log
+*.str
+*.xpr
+*.xsa
+webtalk*.txt
+usage_statistics_webtalk.*
+vivado_pid*.str
+
+# PVLA packager / example BD work dirs
+ip/pvla/work/
+**/vivado_project_pvla_bd/
+**/vivado_project_ft601/
+**/vivado_project_la_capture/
+
+# Simulation products
+sim/la/*.vvp
+**/tests/test_unpack
+**/tests/test_d3xx_conf
+
+# Host / Python
+__pycache__/
+*.pyc
+.venv/
+
+# Build artifacts
+*.bit
+*.bin
+*.mcs
+*.prm
+*.ltx
+*.dcp
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*~
+*.swp
+.vscode/
+.idea/
+
+# Secrets — never commit
+.env
+.env.*
+*.pem
+id_rsa
+id_ed25519
+*.key

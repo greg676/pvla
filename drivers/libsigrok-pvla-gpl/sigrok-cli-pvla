@@ -1,0 +1,39 @@
+#!/bin/sh
+# sigrok-cli with rebuilt libsigrok (pvla) and stock + overlay decoders.
+set -eu
+SRC=$0
+if command -v readlink >/dev/null 2>&1; then
+	SRC=$(readlink -f -- "$0")
+fi
+HERE=$(CDPATH= cd -- "$(dirname "$SRC")" && pwd)
+PREFIX="${PVLA_SIGROK_PREFIX:-$HOME/.local/pvla-sigrok}"
+D3XX_DIR="${D3XX_DIR:-$HOME/ft601-host/d3xx/unpack/linux-arm-v8}"
+if [ -f "$HERE/pvla-decoder-path.sh" ]; then
+	# shellcheck source=pvla-decoder-path.sh
+	. "$HERE/pvla-decoder-path.sh"
+	pvla_export_driver_list
+	pvla_export_decoder_dir
+else
+	if [ -z "${SIGROK_DRIVER_LIST:-}" ]; then
+		export SIGROK_DRIVER_LIST="${PVLA_DRIVER_LIST:-fx2lafw,sipeed-slogic-analyzer,pvla}"
+	fi
+	if [ -z "${SIGROKDECODE_DIR:-}" ]; then
+		for d in /usr/share/libsigrokdecode/decoders /usr/local/share/libsigrokdecode/decoders; do
+			if [ -d "$d/uart" ] && [ -d "$d/i2c" ] && [ -d "$d/spi" ] && [ -d "$d/parallel" ]; then
+				export SIGROKDECODE_DIR="$d"
+				break
+			fi
+		done
+	fi
+fi
+if [ -d "$D3XX_DIR" ]; then
+	LD_LIBRARY_PATH="$D3XX_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+if [ -z "${FTD3XX_LIB:-}" ] && [ -f "$D3XX_DIR/libftd3xx.so" ]; then
+	export FTD3XX_LIB="$D3XX_DIR/libftd3xx.so"
+fi
+export LD_LIBRARY_PATH="$PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+if [ -x "$PREFIX/bin/sigrok-cli" ]; then
+	exec "$PREFIX/bin/sigrok-cli" "$@"
+fi
+exec sigrok-cli "$@"

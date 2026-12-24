@@ -1,0 +1,10 @@
+#!/bin/sh
+# Undocked PVLA one-shot pattern / decoder trigger applet. pvla-only.
+set -eu
+SRC=$0
+if command -v readlink >/dev/null 2>&1; then
+	SRC=$(readlink -f -- "$0")
+fi
+HERE=$(CDPATH= cd -- "$(dirname "$SRC")" && pwd)
+export PYTHONPATH="$HERE${PYTHONPATH:+:$PYTHONPATH}"
+exec python3 "$HERE/pvla_trigger_applet.py" "$@"

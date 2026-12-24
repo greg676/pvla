@@ -1,0 +1,35 @@
+{
+  "config": {
+    "items": [
+      {
+        "infra": {
+          "name": "alchitry_au_v2",
+          "display": "Alchitry Au V2",
+          "revision": "1.0",
+          "description": "Alchitry Au V2 (xc7a35tftg256-1) plus Ft+. 100 MHz oscillator, active-low reset. No DDR.",
+          "company": "greg676",
+          "company_display": "greg676",
+          "author": "greg676",
+          "contributors": [
+            {
+              "group": "greg676",
+              "url": "https://github.com/greg676/pvla"
+            }
+          ],
+          "category": "Single Part",
+          "logo": "1.0/alchitry_au_v2.png",
+          "website": "https://github.com/greg676/pvla",
+          "search-keywords": [
+            "alchitry",
+            "au",
+            "artix7",
+            "ft601",
+            "pvla"
+          ]
+        }
+      }
+    ]
+  },
+  "_major": 1,
+  "_minor": 0
+}

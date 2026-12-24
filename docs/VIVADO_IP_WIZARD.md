@@ -1,0 +1,62 @@
+# Vivado IP Wizard
+
+## Add the catalog
+
+1. Open the user design in Vivado.
+2. **Settings → IP → Repository** and add `<repo>/ip` (the directory that contains `pvla/component.xml`).
+3. Refresh the IP catalog and search for **PVLA** (`greg676:user:pvla:1.0`).
+
+Do not point the repository at the git root or at `ip/pvla`.
+
+## Customize IP
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `C_NUM_CH` | 8 | 4 / 8 / 16 packing mode; resizes `probe_i` |
+| `C_SAMPLE_MHZ` | 200 | Tracks width: 400 / 200 / 100 for 4 / 8 / 16 |
+| `C_SAMPLE_DIV` | 1 | Extra 1/2/4/8 divider; default keeps 50 Mword/s USB |
+| `C_SAMPLE_CLK_SRC` | Clocking Wizard | 400/200/100 MHz from `ft_clk`, or external `sample_clk` |
+| `C_INPUT_PATH` | Internal | Fabric probes or external LVCMOS33 pins |
+| `C_DEFAULT_SOURCE` | Counter | Counter / walking-one / BD `probe_i` |
+| `C_PAD_MODE` | IOBUF 245 | Bidirectional 245 pads (needed for host OUT) |
+| `C_PHY` | FT601 | STREAM exposes `m_axis_*` instead of FT601 pads |
+| `C_BOARD` | AU_V2 | Ft+ pinout: AU_V2 / PT_V2 / PT_ALPHA |
+| `C_HAS_AXI` | Off | Optional AXI4-Lite slave; default off |
+| `C_INCLUDE_BR_XDC` | Off | Optional Br Bank A probe pins |
+
+Safe advertised set: **4-bit @ 400 MS/s, 8-bit @ 200 MS/s, 16-bit @ 100 MS/s**. Do not advertise 800/400/200.
+
+On Artix-7 speed grade -1, 400 MHz fabric clocks are in BUFG spec; HR IOB LVCMOS33 is not. FT601 DATA stays 100 MHz. If 4-bit timing misses, raise `C_SAMPLE_DIV` or stay on 8-bit.
+
+## Block Design
+
+Drop PVLA on the canvas. `bd/bd.tcl` wires clock/reset and promotes `ft_*` ports. It does not call `apply_bd_automation`.
+
+- Board part `greg676:alchitry_au_v2:part0:1.0` (board repo `<repo>/ip/boards`): wrapper ports `/sys_clock` and `/reset`.
+- Part only: `/clk` and `/rst_n`.
+- AXI-lite, when enabled, shares the sys clock. The IP does not invent an AXI master.
+
+Example:
+
+```bash
+cd examples/alchitry-au-v2
+vivado -mode batch -source tcl/pvla_bd_example.tcl
+```
+
+Optional before sourcing: `set pvla_num_ch 4` (or 8 / 16).
+
+## Repackage
+
+```tcl
+source ip/pvla/pvla_vivado_ip.tcl
+```
+
+Cloud CI cannot run Vivado. Catalog GUI, Connection Automation, and bitstream generation need a Vivado machine.
+
+## Checks without Vivado
+
+```bash
+python3 ip/pvla/scripts/check_pvla_ip.py
+python3 ip/pvla/scripts/tb_pvla_word_packer.py
+xmllint --noout ip/pvla/component.xml
+```

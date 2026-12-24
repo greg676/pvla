@@ -1,0 +1,117 @@
+--- a/configure.ac
++++ b/configure.ac
+@@ -185,6 +185,9 @@
+ # libm (the standard math library) is always needed.
+ SR_SEARCH_LIBS([SR_EXTRA_LIBS], [pow], [m])
+ 
++# Sipeed SLogic capture engine (slogic_usb.c).
++SR_SEARCH_LIBS([SR_EXTRA_LIBS], [pthread_create], [pthread])
++
+ # RPC is only needed for VXI support.
+ AC_CACHE_CHECK([for RPC support], [sr_cv_have_rpc],
+  [AC_LINK_IFELSE([AC_LANG_PROGRAM(
+@@ -301,6 +304,8 @@
+ SR_DRIVER([OpenBench Logic Sniffer], [openbench-logic-sniffer], [serial_comm])
+ SR_DRIVER([PCE PCE-322A], [pce-322a], [serial_comm])
+ SR_DRIVER([Pipistrello-OLS], [pipistrello-ols], [libftdi])
++SR_DRIVER([PVLA Alchitry Au V2 Ft+], [pvla], [libusb])
++SR_DRIVER([Sipeed SLogic Analyzer], [sipeed-slogic-analyzer], [libusb])
+ SR_DRIVER([RDTech DPSxxxx/DPHxxxx], [rdtech-dps], [serial_comm])
+ SR_DRIVER([Rigol DS], [rigol-ds])
+ SR_DRIVER([Rohde&Schwarz SME-0x], [rohde-schwarz-sme-0x], [serial_comm])
+--- a/Makefile.am
++++ b/Makefile.am
+@@ -507,6 +507,26 @@
+ 	src/hardware/pipistrello-ols/protocol.c \
+ 	src/hardware/pipistrello-ols/api.c
+ endif
++if HW_PVLA
++src_libdrivers_la_SOURCES += \
++	src/hardware/pvla/protocol.h \
++	src/hardware/pvla/protocol.c \
++	src/hardware/pvla/api.c
++endif
++if HW_SIPEED_SLOGIC_ANALYZER
++src_libdrivers_la_SOURCES += \
++	src/hardware/sipeed-slogic-analyzer/protocol.h \
++	src/hardware/sipeed-slogic-analyzer/compat-0.5.2.h \
++	src/hardware/sipeed-slogic-analyzer/protocol.c \
++	src/hardware/sipeed-slogic-analyzer/slogic/slogic.h \
++	src/hardware/sipeed-slogic-analyzer/slogic/slogic.c \
++	src/hardware/sipeed-slogic-analyzer/slogic/slogic8u2.c \
++	src/hardware/sipeed-slogic-analyzer/slogic/slogic16u3.c \
++	src/hardware/sipeed-slogic-analyzer/slogic/slogic32u3.c \
++	src/hardware/sipeed-slogic-analyzer/slogic/slogic_data.c \
++	src/hardware/sipeed-slogic-analyzer/slogic/slogic_usb.c \
++	src/hardware/sipeed-slogic-analyzer/api.c
++endif
+ if HW_RDTECH_DPS
+ src_libdrivers_la_SOURCES += \
+ 	src/hardware/rdtech-dps/protocol.h \
+--- a/contrib/60-libsigrok.rules
++++ b/contrib/60-libsigrok.rules
+@@ -184,6 +184,14 @@
+ # ftdi-la
+ ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6010", ENV{ID_SIGROK}="1"
+ 
++# PVLA (Alchitry Au V2 Ft+ FT601). Not FT2232 JTAG 0403:6010.
++ATTRS{idVendor}=="0403", ATTRS{idProduct}=="601f", ENV{ID_SIGROK}="1"
++# Sipeed SLogic16U3 (and other SLogic in the same driver).
++ATTRS{idVendor}=="359f", ATTRS{idProduct}=="0300", ENV{ID_SIGROK}="1"
++ATTRS{idVendor}=="359f", ATTRS{idProduct}=="3000", ENV{ID_SIGROK}="1"
++ATTRS{idVendor}=="359f", ATTRS{idProduct}=="3031", ENV{ID_SIGROK}="1"
++ATTRS{idVendor}=="359f", ATTRS{idProduct}=="3032", ENV{ID_SIGROK}="1"
++
+ # MIC 98581
+ # MIC 98583
+ # Tondaj SL-814
+--- a/src/drivers.c
++++ b/src/drivers.c
+@@ -34,6 +34,29 @@
+ SR_PRIV extern const struct sr_dev_driver *sr_driver_list__start[];
+ SR_PRIV extern const struct sr_dev_driver *sr_driver_list__stop[];
+ 
++/* SIGROK_DRIVER_LIST=id,id,...  Empty / * / all = every built-in driver. */
++static gboolean sr_driver_name_in_list(const char *allow, const char *name)
++{
++	gchar **tok, **p;
++	gboolean ok = FALSE;
++
++	if (!allow || !allow[0] ||
++	    g_strcmp0(allow, "*") == 0 || g_strcmp0(allow, "all") == 0)
++		return TRUE;
++	if (!name)
++		return FALSE;
++	tok = g_strsplit(allow, ",", 0);
++	for (p = tok; p && *p; p++) {
++		g_strstrip(*p);
++		if ((*p)[0] && g_strcmp0(*p, name) == 0) {
++			ok = TRUE;
++			break;
++		}
++	}
++	g_strfreev(tok);
++	return ok;
++}
++
+ /** @private
+  * Initialize the driver list in a fresh libsigrok context.
+  *
+@@ -46,8 +69,15 @@
+ 	array = g_array_new(TRUE, FALSE, sizeof(struct sr_dev_driver *));
+ #ifdef HAVE_DRIVERS
+ 	for (const struct sr_dev_driver **drivers = sr_driver_list__start + 1;
+-	     drivers < sr_driver_list__stop; drivers++)
+-		g_array_append_val(array, *drivers);
++	     drivers < sr_driver_list__stop; drivers++) {
++		struct sr_dev_driver *drv = (struct sr_dev_driver *)*drivers;
++
++		if (!drv)
++			continue;
++		if (!sr_driver_name_in_list(g_getenv("SIGROK_DRIVER_LIST"), drv->name))
++			continue;
++		g_array_append_val(array, drv);
++	}
+ #endif
+ 	ctx->driver_list = (struct sr_dev_driver **)array->data;
+ 	g_array_free(array, FALSE);
