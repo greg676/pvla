@@ -58,6 +58,7 @@ This is **not** yet a multi-stage Logic-analyzer trigger with a ≥16k pre-trigg
 |---|---|
 | `ip/pvla/hdl/pvla.v` | Catalog IP / wizard product |
 | `examples/alchitry-au-v2/rtl/la/la_capture_top.v` | Bench capture bitstream used for SRAM bring-up |
+| `examples/alchitry-platinum-v2/rtl/la_capture_top.v` | First-batch Pt V2 (`PT_ALPHA`) wrapper around `pvla.v` |
 
 The live PulseView stream on the bench came from the example capture top. The catalog IP is the product drop-in; BD GUI → USB samples still needs a Vivado + hardware smoke test.
 

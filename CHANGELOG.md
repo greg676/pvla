@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- First-batch Alchitry Pt V2 (`PT_ALPHA`, `xc7a100tfgg484-2`, `ft_data[0]=AB13`) example under `examples/alchitry-platinum-v2/`. Catalog IP hard-trigger capture, BRAM + FT601 only, SRAM program script. Not SRAM-loaded.
+
 ## 0.1.0 — 2026-12-24
 
 Standalone PVLA repository extracted from `greg676/vivado_neorv32`.
