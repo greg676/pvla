@@ -51,7 +51,8 @@ if grep '^+' "$PATCH" | grep 'add-decoder' | grep -q '\.svg'; then
 fi
 grep -q 'pv/dialogs/pvlatrigger.cpp' "$PATCH"
 test -f "$OV/pv/dialogs/pvlatrigger.cpp"
-grep -q 'Host recipe only' "$OV/pv/dialogs/pvlatrigger.cpp"
+grep -q 'Native PulseView channel' "$OV/pv/dialogs/pvlatrigger.cpp"
+grep -q 'hw_stages' "$OV/pv/dialogs/pvlatrigger.cpp"
 grep -q 'fx2lafw' "$OV/pv/dialogs/pvlatrigger.cpp"
 # Dialog must not duplicate Run / Run continuous / Stop.
 if grep -E 'Run continuous|sr_session_start' "$OV/pv/dialogs/pvlatrigger.cpp"; then

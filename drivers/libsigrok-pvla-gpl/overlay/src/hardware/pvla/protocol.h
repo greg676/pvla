@@ -25,6 +25,7 @@
 #include <libusb.h>
 #include <libsigrok/libsigrok.h>
 #include "libsigrok-internal.h"
+#include "pvla_wire.h"
 
 #define LOG_PREFIX "pvla"
 
@@ -51,10 +52,17 @@ struct dev_context {
 	uint64_t cur_samplerate;
 	uint64_t limit_samples;
 	uint64_t samples_sent;
+	uint64_t capture_ratio;
 	int acquisition_running;
 	int stop_pending;
 	int stop_scheduled;
 	int use_d3xx;
+	int delivered;
+	uint32_t dump_need;
+	uint32_t dump_got;
+	uint32_t pretrig;
+	uint8_t *dump_buf;
+	int64_t last_rx_us;
 
 	/* libusb acquire (IF0 session + IF1 bulk IN). */
 	struct libusb_transfer *transfers[PVLA_NFLIGHT];

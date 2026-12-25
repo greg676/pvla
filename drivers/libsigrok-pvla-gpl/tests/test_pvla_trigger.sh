@@ -1,5 +1,5 @@
 #!/bin/sh
-# One-shot pattern / decoder recipe: pvla-only, host match, no stages 0–7.
+# One-shot pattern / decoder / 1–4 FPGA stage recipe. pvla-only.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 export PYTHONPATH="$ROOT/pvla-trigger${PYTHONPATH:+:$PYTHONPATH}"
@@ -12,11 +12,8 @@ export PVLA_TRIGGER_RECIPE="$tmp/recipe.json"
 python3 "$ROOT/pvla-trigger/pvla_trigger_applet.py" --self-test --driver pvla
 python3 "$ROOT/pvla-trigger/pvla_trigger_applet.py" --print-recipe --driver pvla | grep -q '"driver": "pvla"'
 python3 "$ROOT/pvla-trigger/pvla_trigger_applet.py" --print-recipe --driver pvla | grep -q '"mode": "one-shot"'
-python3 "$ROOT/pvla-trigger/pvla_trigger_applet.py" --print-recipe --driver pvla | grep -q '"pattern_unit": false'
-if python3 "$ROOT/pvla-trigger/pvla_trigger_applet.py" --print-recipe --driver pvla | grep -q '"stages"'; then
-	echo "FAIL: sequential stages must not be in the recipe" >&2
-	exit 1
-fi
+python3 "$ROOT/pvla-trigger/pvla_trigger_applet.py" --print-recipe --driver pvla | grep -q '"pattern_unit": true'
+python3 "$ROOT/pvla-trigger/pvla_trigger_applet.py" --print-recipe --driver pvla | grep -q '"hw_stages"'
 
 if python3 "$ROOT/pvla-trigger/pvla_trigger_applet.py" --self-test --driver fx2lafw; then
 	echo "FAIL: fx2lafw must not get the trigger applet" >&2
@@ -41,19 +38,30 @@ assert rec["mode"] == "one-shot"
 assert rec["pattern"]["hex"] == "0x54"
 assert rec["pattern"]["decimal"] == 84
 assert rec["trigger_line_pct"] == 50
-assert "stages" not in rec
-assert rec["fpga"]["pattern_unit"] is False
-assert rec["fpga"]["out_cmd"] is False
+assert rec["hw_enable"] is True
+assert len(rec["hw_stages"]) == 1
+assert rec["fpga"]["pattern_unit"] is True
+assert rec["fpga"]["out_cmd"] is True
 p = "$tmp/r.json"
 save(rec, path=p, driver="pvla")
 back = load(path=p, driver="pvla")
 assert back["trigger_line_pct"] == 50
 assert back["pattern"]["value"] == 0x54
-# Old sequential v1 recipes are ignored, not replayed.
+# Old sequential v1 lock/stabilize recipes are ignored, not replayed.
 v1 = {"version": 1, "driver": "pvla", "stabilize_n": 4, "stages": [{"role": "lock"}]}
 out = validate(v1, driver="pvla")
-assert "stages" not in out
 assert out["mode"] == "one-shot"
+assert len(out["hw_stages"]) == 1
+four = validate({
+    "hw_stages": [
+        {"ch": "rxxxxxxx"},
+        {"ch": "x1xxxxxx", "pulse_min": 3, "pulse_max": 8},
+        {"ch": "xxfxxxxx"},
+        {"ch": "xxxexxxx", "pulse_min": 2},
+    ]
+})
+assert len(four["hw_stages"]) == 4
+assert four["hw_stages"][1]["pulse_max"] == 8
 samples = list(range(256))
 hit = find_match(back, samples=samples)
 assert hit["matched"] and hit["match_sample"] == 0x54
@@ -79,8 +87,7 @@ for d in BLOCKED_DRIVERS:
 print("PASS recipe model")
 PY
 
-if grep -E 'QTableWidget|stabilize_|lock_edge_|stages_' "$ROOT/pulseview-overlay/pv/dialogs/pvlatrigger.cpp"; then
-	echo "FAIL: sequential stage UI must not remain in the popup" >&2
-	exit 1
-fi
-echo "PASS pvla trigger applet (pvla-only, one-shot pattern/decoder)"
+grep -q 'hw_stages' "$ROOT/pulseview-overlay/pv/dialogs/pvlatrigger.cpp"
+grep -q 'FPGA stages' "$ROOT/pulseview-overlay/pv/dialogs/pvlatrigger.cpp"
+grep -q 'n_stages_' "$ROOT/pulseview-overlay/pv/dialogs/pvlatrigger.hpp"
+echo "PASS pvla trigger applet (pvla-only, one-shot + 1-4 FPGA stages)"

@@ -1,11 +1,13 @@
 #ifndef PULSEVIEW_PV_DIALOGS_PVLATRIGGER_HPP
 #define PULSEVIEW_PV_DIALOGS_PVLATRIGGER_HPP
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QSlider>
+#include <QSpinBox>
 #include <QStackedWidget>
 #include <QString>
 
@@ -49,6 +51,11 @@ private:
 	QLineEdit *par_dec_;
 	QSlider *trigger_line_;
 	QLabel *trigger_line_lbl_;
+	QCheckBox *hw_enable_;
+	QSpinBox *n_stages_;
+	QComboBox *stage_ch_[4][8];
+	QLineEdit *stage_pmin_[4];
+	QLineEdit *stage_pmax_[4];
 	bool syncing_;
 };
 

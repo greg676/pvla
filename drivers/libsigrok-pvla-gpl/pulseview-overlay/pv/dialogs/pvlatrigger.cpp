@@ -1,5 +1,6 @@
 #include "pvlatrigger.hpp"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -7,14 +8,17 @@
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QSlider>
+#include <QSpinBox>
 #include <QStackedWidget>
 #include <QStandardPaths>
+#include <QStringList>
 #include <QVBoxLayout>
 
 namespace pv {
@@ -112,8 +116,21 @@ PvlaTrigger::PvlaTrigger(QWidget *parent) :
 	par_dec_(new QLineEdit(this)),
 	trigger_line_(new QSlider(Qt::Horizontal, this)),
 	trigger_line_lbl_(new QLabel(this)),
+	hw_enable_(new QCheckBox(tr("Use recipe FPGA stages on Run"), this)),
+	n_stages_(new QSpinBox(this)),
 	syncing_(false)
 {
+	for (int s = 0; s < 4; s++) {
+		stage_pmin_[s] = new QLineEdit(QStringLiteral("0"), this);
+		stage_pmax_[s] = new QLineEdit(QStringLiteral("0"), this);
+		for (int c = 0; c < 8; c++) {
+			stage_ch_[s][c] = new QComboBox(this);
+			stage_ch_[s][c]->addItems(QStringList()
+				<< QStringLiteral("x") << QStringLiteral("0")
+				<< QStringLiteral("1") << QStringLiteral("r")
+				<< QStringLiteral("f") << QStringLiteral("e"));
+		}
+	}
 	setWindowTitle(tr("PVLA pattern / decoder trigger"));
 	setWindowFlags(windowFlags() | Qt::Tool);
 	setModal(false);
@@ -165,6 +182,9 @@ PvlaTrigger::PvlaTrigger(QWidget *parent) :
 	trigger_line_->setRange(0, 100);
 	trigger_line_->setValue(50);
 	trigger_line_lbl_->setText(tr("50%"));
+	hw_enable_->setChecked(true);
+	n_stages_->setRange(1, 4);
+	n_stages_->setValue(1);
 
 	QFormLayout *form = new QFormLayout;
 	form->addRow(tr("Protocol"), protocol_);
@@ -173,10 +193,24 @@ PvlaTrigger::PvlaTrigger(QWidget *parent) :
 	line_row->addWidget(trigger_line_);
 	line_row->addWidget(trigger_line_lbl_);
 	form->addRow(tr("Trigger line"), line_row);
+	form->addRow(hw_enable_);
+	form->addRow(tr("FPGA stages"), n_stages_);
+	QGridLayout *hw = new QGridLayout;
+	hw->addWidget(new QLabel(tr("D0–D7 tokens: x 0 1 r f e")), 0, 0, 1, 11);
+	for (int s = 0; s < 4; s++) {
+		hw->addWidget(new QLabel(tr("S%1").arg(s)), s + 1, 0);
+		for (int c = 0; c < 8; c++)
+			hw->addWidget(stage_ch_[s][c], s + 1, c + 1);
+		hw->addWidget(new QLabel(tr("pmin")), s + 1, 9);
+		hw->addWidget(stage_pmin_[s], s + 1, 10);
+		hw->addWidget(new QLabel(tr("pmax")), s + 1, 11);
+		hw->addWidget(stage_pmax_[s], s + 1, 12);
+	}
+	form->addRow(hw);
 	form->addRow(new QLabel(tr(
-		"One-shot Run (existing Run/Stop). Host recipe only. "
-		"fx2lafw and SLogic keep stock USB backends. "
-		"FPGA pattern unit is not in live SRAM 7c6dceb.")));
+		"One-shot Run (existing Run/Stop). Native PulseView channel "
+		"triggers also map to FPGA CFG. Decoder match stays host-side. "
+		"fx2lafw and SLogic keep stock USB backends.")));
 
 	QDialogButtonBox *box = new QDialogButtonBox(
 		QDialogButtonBox::Save | QDialogButtonBox::Close, this);
@@ -307,6 +341,26 @@ void PvlaTrigger::load_recipe()
 		uart_pin_->setCurrentIndex(pin);
 	set_pair(par_hex_, par_dec_, u8_from_json(
 		o.value(QStringLiteral("parallel")).toObject().value(QStringLiteral("value")), 0x54));
+	hw_enable_->setChecked(o.value(QStringLiteral("hw_enable")).toBool(true));
+	const QJsonArray stages = o.value(QStringLiteral("hw_stages")).toArray();
+	if (!stages.isEmpty())
+		n_stages_->setValue(qBound(1, stages.size(), 4));
+	for (int s = 0; s < stages.size() && s < 4; s++) {
+		const QJsonObject st = stages.at(s).toObject();
+		QJsonArray ch = st.value(QStringLiteral("ch")).toArray();
+		QString spec = st.value(QStringLiteral("ch")).toString();
+		for (int c = 0; c < 8; c++) {
+			QString tok = QStringLiteral("x");
+			if (!ch.isEmpty() && c < ch.size())
+				tok = ch.at(c).toString(QStringLiteral("x"));
+			else if (c < spec.size())
+				tok = spec.mid(c, 1);
+			const int idx = stage_ch_[s][c]->findText(tok);
+			stage_ch_[s][c]->setCurrentIndex(idx >= 0 ? idx : 0);
+		}
+		stage_pmin_[s]->setText(QString::number(st.value(QStringLiteral("pulse_min")).toInt(0)));
+		stage_pmax_[s]->setText(QString::number(st.value(QStringLiteral("pulse_max")).toInt(0)));
+	}
 }
 
 void PvlaTrigger::save_recipe()
@@ -350,20 +404,34 @@ void PvlaTrigger::save_recipe()
 	uart_o.insert(QStringLiteral("pin"), uart_pin_->currentText());
 	QJsonObject par_o;
 	par_o.insert(QStringLiteral("value"), u8_obj(par));
+	QJsonArray hw_stages;
+	const int nst = n_stages_->value();
+	for (int s = 0; s < nst; s++) {
+		QJsonArray ch;
+		for (int c = 0; c < 8; c++)
+			ch.append(stage_ch_[s][c]->currentText());
+		QJsonObject st;
+		st.insert(QStringLiteral("ch"), ch);
+		st.insert(QStringLiteral("pulse_min"), stage_pmin_[s]->text().toInt());
+		st.insert(QStringLiteral("pulse_max"), stage_pmax_[s]->text().toInt());
+		hw_stages.append(st);
+	}
 	QJsonObject fpga;
-	fpga.insert(QStringLiteral("pattern_unit"), false);
-	fpga.insert(QStringLiteral("out_cmd"), false);
+	fpga.insert(QStringLiteral("pattern_unit"), true);
+	fpga.insert(QStringLiteral("out_cmd"), true);
 	fpga.insert(QStringLiteral("headers"), false);
 	fpga.insert(QStringLiteral("note"),
-		QStringLiteral("Host-side match. FPGA pattern RTL not in SRAM 7c6dceb."));
+		QStringLiteral("CFG 0x03 + ARM 0x01. Native PulseView triggers also map."));
 
 	QJsonObject o;
-	o.insert(QStringLiteral("version"), 2);
+	o.insert(QStringLiteral("version"), 3);
 	o.insert(QStringLiteral("driver"), QStringLiteral("pvla"));
 	o.insert(QStringLiteral("mode"), QStringLiteral("one-shot"));
 	o.insert(QStringLiteral("protocol"), protocol_->currentData().toString());
 	o.insert(QStringLiteral("trigger_line_pct"), trigger_line_->value());
 	o.insert(QStringLiteral("pattern"), u8_obj(pat));
+	o.insert(QStringLiteral("hw_enable"), hw_enable_->isChecked());
+	o.insert(QStringLiteral("hw_stages"), hw_stages);
 	o.insert(QStringLiteral("i2c"), i2c);
 	o.insert(QStringLiteral("spi"), spi_o);
 	o.insert(QStringLiteral("uart"), uart_o);

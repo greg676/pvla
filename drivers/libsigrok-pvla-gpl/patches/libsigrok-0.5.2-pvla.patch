@@ -28,6 +28,8 @@
 +if HW_PVLA
 +src_libdrivers_la_SOURCES += \
 +	src/hardware/pvla/protocol.h \
++	src/hardware/pvla/pvla_wire.h \
++	src/hardware/pvla/pvla_wire.c \
 +	src/hardware/pvla/protocol.c \
 +	src/hardware/pvla/api.c
 +endif

@@ -19,6 +19,9 @@ if grep -q '0x6010' "$PROTO_H"; then
 fi
 grep -q '"D0"' "$API"
 grep -q 'SR_CONF_LOGIC_ANALYZER' "$API"
+grep -q 'SR_CONF_TRIGGER_MATCH' "$API"
+grep -q 'SR_CONF_CAPTURE_RATIO' "$API"
+grep -q 'SR_TRIGGER_EDGE' "$API"
 grep -q '4096' "$PROTO_H"
 # FT_OPEN_BY_INDEX is 0x10; 1 is OPEN_BY_SERIAL_NUMBER.
 grep -q '0x00000010' "$PROTO_C"
@@ -31,6 +34,11 @@ if grep -q 'PVLA_D3XX_CHUNK_MIN' "$PROTO_H"; then
 	exit 1
 fi
 grep -q 'FT_SetTransferParams' "$PROTO_C"
+grep -q 'FT_WritePipeEx' "$PROTO_C"
+grep -q 'PVLA_CMD_CFG' "$ROOT/overlay/src/hardware/pvla/pvla_wire.h"
+grep -q 'pvla_pack_cfg' "$PROTO_C"
+grep -q 'PVLA_CMD_ABORT' "$PROTO_C"
+grep -q 'SR_DF_TRIGGER' "$PROTO_C"
 grep -q 'typedef unsigned int pvla_ft_bool' "$PROTO_C"
 if grep -q 'uint8_t fNonThreadSafeTransfer' "$PROTO_C"; then
 	echo "FAIL: BOOL must be unsigned int (Types.h), not uint8_t" >&2
@@ -48,12 +56,12 @@ if grep -E -q '#define PVLA_FT_IO_PENDING	32([^0-9]|$)'; then
 	echo "FAIL: PVLA_FT_IO_PENDING must be 24 on Jetson D3XX" >&2
 	exit 1
 fi
-if awk '/^static int d3xx_poll\(/,/^static int usb_xfer_index/' "$PROTO_C" | grep -q 'pvla_acquisition_stop'; then
-	echo "FAIL: d3xx_poll must not call pvla_acquisition_stop" >&2
+if awk '/^static int capture_poll\(/,/^SR_PRIV void pvla_abort_acquisition/' "$PROTO_C" | grep -q 'pvla_acquisition_stop'; then
+	echo "FAIL: capture_poll must not call pvla_acquisition_stop" >&2
 	exit 1
 fi
-if awk '/^static int d3xx_poll\(/,/^static int usb_xfer_index/' "$PROTO_C" | grep -q 'd3xx_finish'; then
-	echo "FAIL: d3xx_poll must not FT_Close" >&2
+if awk '/^static int capture_poll\(/,/^SR_PRIV void pvla_abort_acquisition/' "$PROTO_C" | grep -q 'd3xx_finish'; then
+	echo "FAIL: capture_poll must not FT_Close" >&2
 	exit 1
 fi
 if grep -q 'g_idle_add' "$PROTO_C"; then
@@ -73,8 +81,8 @@ if awk '/^SR_PRIV void pvla_abort_acquisition\(/,/^}/' "$PROTO_C" | grep -q 'Abo
 	echo "FAIL: abort_acquisition must not AbortPipe" >&2
 	exit 1
 fi
-if awk '/^static int d3xx_poll\(/,/^static int usb_xfer_index/' "$PROTO_C" | grep -q 'AbortPipe'; then
-	echo "FAIL: d3xx_poll must not AbortPipe" >&2
+if awk '/^static int capture_poll\(/,/^SR_PRIV void pvla_abort_acquisition/' "$PROTO_C" | grep -q 'AbortPipe'; then
+	echo "FAIL: capture_poll must not AbortPipe" >&2
 	exit 1
 fi
 if ! awk '/^static void d3xx_release\(/,/^static void d3xx_finish/' "$PROTO_C" | grep -q 'AbortPipe'; then
