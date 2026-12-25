@@ -137,6 +137,7 @@ def main() -> int:
         "greg676:user:pvla:1.0", "C_BOARD {0}", "C_NUM_CH {8}",
         "C_SAMPLE_MHZ {200}", "C_PRETRIG_BRAM {16}", "C_TRIG_STAGES {4}",
         "xc7a100tfgg484-2", "generate_synth_checkpoint false",
+        "get_files pvla_0.xci",
         "REF_NAME == IOBUF", "36",
     ):
         if token not in pt_build:

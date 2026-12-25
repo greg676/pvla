@@ -49,7 +49,7 @@ generate_target all [get_ips pvla_0]
 export_ip_user_files -of_objects [get_ips pvla_0] -no_script -sync -force -quiet
 # Global synthesis. OOC IP runs cannot keep top-level IOBUF tristates
 # (Synth 8-5799) and turn the FT601 DATA/BE pads into output-only OBUFs.
-set_property generate_synth_checkpoint false [get_ips pvla_0]
+set_property generate_synth_checkpoint false [get_files pvla_0.xci]
 
 add_files -norecurse [file join $example_dir rtl pvla_pt_alpha_top.v]
 add_files -fileset constrs_1 [file join $example_dir constraints pt_alpha_board.xdc]

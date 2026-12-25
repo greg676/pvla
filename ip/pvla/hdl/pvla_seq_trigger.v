@@ -128,6 +128,8 @@ module pvla_seq_trigger #(
     reg [15:0] pw_r;
     reg        fired_r;
     reg        in_pulse;
+    reg        fire_r;
+    reg [31:0] idx_fire_r;
     reg [15:0] pmin_r, pmax_r, pw_next_r;
     reg        instant_r, last_r, match_r, valid_p2;
     reg [31:0] idx_p2;
@@ -177,22 +179,29 @@ module pvla_seq_trigger #(
             pw_r        <= 16'd0;
             fired_r     <= 1'b0;
             in_pulse    <= 1'b0;
+            fire_r      <= 1'b0;
+            idx_fire_r  <= 32'd0;
         end else begin
-            trig_hit    <= 1'b0;
+            // Output strobe is a flop. trig_index CE must not see the
+            // pulse-width CARRY4 compare (200 MHz pw_r -> trig_index/CE).
+            fire_r   <= 1'b0;
+            trig_hit <= fire_r;
+            if (fire_r)
+                trig_index <= idx_fire_r;
             seq_reset   <= 1'b0;
             stage_reset <= 1'b0;
             stage_o     <= stage_r;
 
             if (!fired_r && valid_p1) begin
                 if (cfg_immediate || (cfg_n_stages == 3'd0)) begin
-                    trig_hit   <= 1'b1;
-                    trig_index <= idx_p1;
+                    fire_r     <= 1'b1;
+                    idx_fire_r <= idx_p1;
                     fired_r    <= 1'b1;
                 end else if ((pmin_r == 16'd0) && (pmax_r == 16'd0)) begin
                     if (match_p1[stage_r[1:0]]) begin
                         if ((stage_r + 3'd1) >= n_st) begin
-                            trig_hit   <= 1'b1;
-                            trig_index <= idx_p1;
+                            fire_r     <= 1'b1;
+                            idx_fire_r <= idx_p1;
                             fired_r    <= 1'b1;
                         end else begin
                             stage_r <= stage_r + 3'd1;
@@ -207,8 +216,8 @@ module pvla_seq_trigger #(
                         if ((pmax_r == 16'd0) && (pmin_r != 16'd0) &&
                             (((pw_r != 16'hFFFF) ? (pw_r + 16'd1) : pw_r) >= pmin_r)) begin
                             if ((stage_r + 3'd1) >= n_st) begin
-                                trig_hit   <= 1'b1;
-                                trig_index <= idx_p1;
+                                fire_r     <= 1'b1;
+                                idx_fire_r <= idx_p1;
                                 fired_r    <= 1'b1;
                             end else begin
                                 stage_r  <= stage_r + 3'd1;
@@ -225,8 +234,8 @@ module pvla_seq_trigger #(
                         if ((pw_r >= pmin_r) &&
                             ((pmax_r == 16'd0) || (pw_r <= pmax_r))) begin
                             if ((stage_r + 3'd1) >= n_st) begin
-                                trig_hit   <= 1'b1;
-                                trig_index <= idx_p1;
+                                fire_r     <= 1'b1;
+                                idx_fire_r <= idx_p1;
                                 fired_r    <= 1'b1;
                             end else begin
                                 stage_r  <= stage_r + 3'd1;
