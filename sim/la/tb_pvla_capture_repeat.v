@@ -114,7 +114,6 @@ module tb_pvla_capture_repeat;
                 tick;
                 t = t + 1;
             end
-            repeat (4) tick;
             rxf_n = 1'b1;
             repeat (8) tick;
         end

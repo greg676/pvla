@@ -305,10 +305,12 @@ module pvla_capture #(
     reg [1:0]   cfg_stage;
     reg [1:0]   cfg_word;
 
-    wire [15:0] pre_words_w  = (pre_samp_r[31:16] != 16'd0) ? 16'hFFFF :
+    wire [15:0] pre_words_w  = imm_s[1] ? 16'd0 :
+                               (pre_samp_r[31:16] != 16'd0) ? 16'hFFFF :
                                (pre_samp_r[15:0] / SPW[15:0]);
     wire [15:0] post_words_w = (post_samp_r[31:16] != 16'd0) ? 16'hFFFF :
                                ((post_samp_r[15:0] + SPW[15:0] - 16'd1) / SPW[15:0]);
+    reg  [4:0]  cfg_len_r;
 
     // CDC config into sample domain while idle (stable before ARM).
     (* ASYNC_REG = "TRUE" *) reg [2:0] nst_s1, nst_s2;
@@ -326,7 +328,7 @@ module pvla_capture #(
         .C_TRIG_STAGES (STAGES)
     ) u_trig (
         .clk            (samp_clk),
-        .rst            (samp_rst || !armed_r),
+        .rst            (samp_rst || !armed_r || !prefill_done),
         .arm            (armed_r),
         .sample_valid   (sample_v),
         .sample_i       (sample_w),
@@ -346,22 +348,38 @@ module pvla_capture #(
 
     // Fire BRAM trigger when the packed word that holds trig_index is written.
     reg [31:0] words_wr;
+    reg [31:0] samp_idx;
     reg        trig_pend;
     reg [31:0] trig_idx_hold;
-    wire        bram_trig = trig_pend && packed_valid && packed_ready &&
-                            (words_wr >= (trig_idx_hold / SPW));
+    wire       prefill_done = imm_s[1] || (words_wr >= {16'd0, pre_words_w});
+    // trig_index from the engine is relative to prefill release. Convert
+    // back to the ARM-global sample index so the packed word is exact.
+    wire [31:0] trig_global = trig_index + ({16'd0, pre_words_w} * SPW);
+    wire [31:0] trig_word = trig_idx_hold / SPW;
+    // Fire on the packed word that holds the trigger sample. If that word
+    // is already in BRAM when the delayed trig_hit arrives, fire now so
+    // the window does not slip forward by one word.
+    wire        bram_trig = trig_pend && (
+                                (words_wr > trig_word) ||
+                                (packed_valid && packed_ready && (words_wr == trig_word))
+                            );
 
     always @(posedge samp_clk) begin
         if (samp_rst || !armed_r) begin
             words_wr      <= 32'd0;
+            samp_idx      <= 32'd0;
             trig_pend     <= 1'b0;
             trig_idx_hold <= 32'd0;
         end else begin
+            if (sample_v && pack_ready)
+                samp_idx <= samp_idx + 32'd1;
             if (packed_valid && packed_ready)
                 words_wr <= words_wr + 32'd1;
             if (trig_hit) begin
                 trig_pend     <= 1'b1;
-                trig_idx_hold <= trig_index;
+                // Prefill releases the trigger one sample late, so the
+                // non-immediate global index needs that sample back.
+                trig_idx_hold <= imm_s[1] ? trig_index : (trig_global + 32'd1);
             end else if (bram_trig)
                 trig_pend <= 1'b0;
         end
@@ -389,7 +407,7 @@ module pvla_capture #(
         .wr_data         (packed_word),
         .trig_hit        (bram_trig),
         .trig_index      (trig_idx_hold),
-        .pre_words       (pre_words_w == 16'd0 ? 16'd1 : pre_words_w),
+        .pre_words       (pre_words_w),
         .post_words      (post_words_w),
         .samp_per_word   (SPW[3:0]),
         .rd_clk          (cap_clk),
@@ -434,6 +452,7 @@ module pvla_capture #(
     reg         rx_ready_r;
     reg  [2:0]  pkt_st;
     reg         dumping;
+    reg         dump_armed;
     reg [9:0]   beat;
     reg [31:0]  dump_left;
     reg         locked_r;
@@ -479,6 +498,7 @@ module pvla_capture #(
             pkt_st      <= ST_IDLE;
             rx_ready_r  <= 1'b1;
             dumping     <= 1'b0;
+            dump_armed  <= 1'b0;
             dump_req    <= 1'b0;
             beat        <= 10'd0;
             dump_left   <= 32'd0;
@@ -496,6 +516,7 @@ module pvla_capture #(
             cfg_left    <= 5'd0;
             cfg_stage   <= 2'd0;
             cfg_word    <= 2'd0;
+            cfg_len_r   <= 5'd2;
             locked_r    <= 1'b0;
             dumped_r    <= 1'b0;
             ovf_r       <= 1'b0;
@@ -552,8 +573,14 @@ module pvla_capture #(
                                            phy_rx_data[23:21];
                             immediate_r <= phy_rx_data[20] || (phy_rx_data[23:21] == 3'd0);
                             pct_r       <= phy_rx_data[15:8];
-                            cfg_left    <= 5'd2 + {phy_rx_data[23:21], 1'b0} +
-                                           {1'b0, phy_rx_data[23:21]};
+                            cfg_left    <= (phy_rx_data[20] || (phy_rx_data[23:21] == 3'd0)) ?
+                                           5'd2 :
+                                           (5'd2 + {phy_rx_data[23:21], 1'b0} +
+                                            {1'b0, phy_rx_data[23:21]});
+                            cfg_len_r   <= (phy_rx_data[20] || (phy_rx_data[23:21] == 3'd0)) ?
+                                           5'd2 :
+                                           (5'd2 + {phy_rx_data[23:21], 1'b0} +
+                                            {1'b0, phy_rx_data[23:21]});
                             // 2 header payload words + 3 words/stage
                             cfg_stage   <= 2'd0;
                             cfg_word    <= 2'd0;
@@ -572,6 +599,7 @@ module pvla_capture #(
                             locked_r    <= 1'b0;
                             dumped_r    <= 1'b0;
                             fill_cap    <= 1'b1;
+                            dump_armed  <= 1'b0;
                             rx_ready_r  <= 1'b0;
                             pkt_st      <= ST_FILL;
                         end else if (host_query) begin
@@ -592,9 +620,9 @@ module pvla_capture #(
                     ST_CFG: begin
                         rx_ready_r <= 1'b1;
                         if (phy_rx_valid) begin
-                            if (cfg_left == (5'd2 + {n_stages_r, 1'b0} + {1'b0, n_stages_r})) begin
+                            if (cfg_left == cfg_len_r) begin
                                 pre_samp_r <= phy_rx_data;
-                            end else if (cfg_left == (5'd1 + {n_stages_r, 1'b0} + {1'b0, n_stages_r})) begin
+                            end else if (cfg_left == (cfg_len_r - 5'd1)) begin
                                 post_samp_r <= phy_rx_data;
                             end else begin
                                 case (cfg_word)
@@ -627,13 +655,17 @@ module pvla_capture #(
                             fill_cap   <= 1'b0;
                             abort_cap  <= 1'b1;
                             dumped_r   <= 1'b0;
+                            dump_armed <= 1'b0;
                             rx_ready_r <= 1'b1;
                             pkt_st     <= ST_IDLE;
-                        end else if (done_c[1]) begin
+                        end else if (!done_c[1]) begin
+                            dump_armed <= 1'b1;
+                        end else if (dump_armed && done_c[1]) begin
                             fill_cap  <= 1'b0;
                             dump_req  <= 1'b1;
                             dumping   <= 1'b1;
                             dump_left <= bram_window;
+                            dump_armed<= 1'b0;
                             beat      <= 10'd0;
                             locked_r  <= 1'b1;
                             lock_idx_r<= bram_trig_idx[15:0];

@@ -115,8 +115,9 @@ module tb_pvla_pretrig_bram;
                      capture_done, frozen);
             errors = errors + 1;
         end
-        if (trig_index_o !== 32'd80) begin
-            $display("FAIL trig_index_o=%0d", trig_index_o);
+        // Buffer-relative: 4 pre words * 4 samples + lane 0 of index 80.
+        if (trig_index_o !== 32'd16) begin
+            $display("FAIL trig_index_o=%0d (want buffer offset 16)", trig_index_o);
             errors = errors + 1;
         end
         if (window_words !== 32'd8) begin

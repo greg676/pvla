@@ -327,6 +327,19 @@ def _self_test_protocol() -> int:
                 print(f"self-test: .sr trigger metadata {meta!r}", file=sys.stderr)
                 return 1
     _ = pattern_stage(0x54)
+    spec = parse_stages_spec("0x20,0x40,0x60,0x80")
+    if len(spec) != 4 or spec[0]["levels"][5] != LEVEL_HIGH:
+        print(f"self-test: stages-spec {spec}", file=sys.stderr)
+        return 1
+    if dump_word_count(64, 64) != 33 or dump_word_count(64, 65) != 34:
+        print("self-test: dump word count", file=sys.stderr)
+        return 1
+    if dump_word_count(16384, 2048) != 4609:
+        print("self-test: default dump words", file=sys.stderr)
+        return 1
+    if dump_word_count(64, 64, immediate=True) != 17:
+        print("self-test: immediate dump words", file=sys.stderr)
+        return 1
     return 0
 
 
@@ -353,9 +366,47 @@ def try_pulseview(sr_path: str) -> None:
     print(f"pulseview   : {pv} (not launched; open {sr_path})")
 
 
+def parse_stages_spec(spec: str) -> list:
+    """Parse '0x20,0x40' or '0x20:rise,0x40' into pattern stages."""
+    stages = []
+    for raw in spec.split(","):
+        item = raw.strip()
+        if not item:
+            continue
+        edge = "level"
+        if ":" in item:
+            item, edge = item.split(":", 1)
+            edge = edge.strip().lower()
+        stage = pattern_stage(int(item, 0))
+        if edge in ("rise", "rising"):
+            stage["edges"] = [EDGE_RISE] + [EDGE_NONE] * 15
+        elif edge in ("fall", "falling"):
+            stage["edges"] = [EDGE_FALL] + [EDGE_NONE] * 15
+        elif edge in ("both",):
+            stage["edges"] = [EDGE_BOTH] + [EDGE_NONE] * 15
+        elif edge not in ("level", ""):
+            raise ValueError(f"unknown stage edge {edge!r}")
+        stages.append(stage)
+    if not stages or len(stages) > 4:
+        raise ValueError("stages spec needs 1-4 stages")
+    return stages
+
+
+def dump_word_count(pretrig: int, posttrig: int, *, immediate: bool = False,
+                    spw: int = 4) -> int:
+    """Match FPGA window_words: pre/spw + 1 + ceil(post/spw). Immediate pre=0."""
+    pre_words = 0 if immediate else (int(pretrig) // spw)
+    post_words = (int(posttrig) + spw - 1) // spw
+    return pre_words + 1 + post_words
+
+
 def _cli_stages(args: argparse.Namespace) -> list:
     if args.immediate:
         return []
+    if getattr(args, "stages_spec", None):
+        return parse_stages_spec(args.stages_spec)
+    if getattr(args, "stage", None):
+        return parse_stages_spec(",".join(args.stage))
     stages = [pattern_stage(args.pattern_byte)]
     while len(stages) < args.stages:
         stages.append({
@@ -414,10 +465,16 @@ def run_hw(args: argparse.Namespace) -> int:
                 st_raw = dev.read(4 * WORD)
                 last_status = unpack_status_words(bytes_to_words(st_raw))
             dev.write(pack_out_cmd(CMD_ARM, args.pattern_byte, args.trig_pct))
-            window = args.pretrig + 1 + args.posttrig
-            spw = 4
-            dump_bytes = ((window + spw - 1) // spw) * WORD
+            # Exact FPGA window. Never issue an oversized D3XX read.
+            dump_words = dump_word_count(
+                args.pretrig, args.posttrig, immediate=args.immediate, spw=4
+            )
+            dump_bytes = dump_words * WORD
             raw = dev.read(dump_bytes)
+            if len(raw) != dump_bytes:
+                raise RuntimeError(
+                    f"short dump {len(raw)} of {dump_bytes} bytes"
+                )
             payload.extend(raw)
             bytes_done = len(raw)
             # Status is QUERY-only. Never read trailing words from the dump.
@@ -530,6 +587,10 @@ def main() -> int:
                    help="post-trigger samples (default 2048)")
     p.add_argument("--stages", type=int, default=1, choices=(1, 2, 3, 4),
                    help="sequential hardware trigger stages (1-4)")
+    p.add_argument("--stage", action="append", default=[],
+                   help="per-stage pattern, repeatable: --stage 0x20 --stage 0x40")
+    p.add_argument("--stages-spec", default="",
+                   help="comma-separated stage patterns, e.g. 0x20,0x40,0x60,0x80")
     p.add_argument("--immediate", action="store_true",
                    help="CFG immediate trigger (first sample after ARM)")
     p.add_argument("--query", action="store_true", help="OUT QUERY, IN 4 status words")

@@ -68,6 +68,8 @@ module pvla_pretrig_bram #(
     reg [AW:0]   filled_s;
     reg [15:0]   pre_clamp_s;
     reg [AW-1:0] trig_addr_s;
+    reg [31:0]   trig_index_s;
+    reg [2:0]    trig_lane_s;
     reg [AW:0]   pre_calc;
     reg [AW:0]   wrap_tmp;
 
@@ -108,6 +110,8 @@ module pvla_pretrig_bram #(
             filled_s      <= {(AW+1){1'b0}};
             pre_clamp_s   <= 16'd0;
             trig_addr_s   <= {AW{1'b0}};
+            trig_index_s  <= 32'd0;
+            trig_lane_s   <= 3'd0;
             pre_calc      <= {(AW+1){1'b0}};
             wrap_tmp      <= {(AW+1){1'b0}};
         end else begin
@@ -126,7 +130,9 @@ module pvla_pretrig_bram #(
                 frz_st       <= 2'd0;
             end else if (frz_st == 2'd1) begin
                 // Stage 1: clamp pre-trigger depth from the captured fill.
-                if ((filled_s == {(AW+1){1'b0}}) || (filled_s == 1))
+                if (pre_clamp_s == 16'd0)
+                    pre_calc <= {(AW+1){1'b0}};
+                else if ((filled_s == {(AW+1){1'b0}}) || (filled_s == 1))
                     pre_calc <= {(AW+1){1'b0}};
                 else if ((filled_s - 1'b1) < pre_clamp_s)
                     pre_calc <= filled_s - 1'b1;
@@ -138,6 +144,13 @@ module pvla_pretrig_bram #(
                 pre_use       <= pre_calc;
                 window_words  <= {{(32-(AW+1)){1'b0}}, pre_calc} + 32'd1 + {16'd0, post_use};
                 trig_word_off <= {{(32-(AW+1)){1'b0}}, pre_calc};
+                // Buffer-relative sample offset of the trigger sample.
+                trig_index_o  <= ((spw == 4'd8) ?
+                                  ({{(32-(AW+1)){1'b0}}, pre_calc} << 3) :
+                                  (spw == 4'd2) ?
+                                  ({{(32-(AW+1)){1'b0}}, pre_calc} << 1) :
+                                  ({{(32-(AW+1)){1'b0}}, pre_calc} << 2))
+                                 + {29'd0, trig_lane_s};
                 wrap_tmp      <= {1'b0, trig_addr_s} + DEPTH[AW:0] - pre_calc;
                 frz_st        <= 2'd3;
             end else if (frz_st == 2'd3) begin
@@ -168,7 +181,10 @@ module pvla_pretrig_bram #(
                     trig_addr_s  <= wr_en ? wr_ptr :
                                     (wr_ptr == {AW{1'b0}}) ? (DEPTH[AW-1:0] - 1'b1) :
                                     (wr_ptr - 1'b1);
-                    trig_index_o <= trig_index;
+                    trig_index_s <= trig_index;
+                    trig_lane_s  <= (spw == 4'd8) ? trig_index[2:0] :
+                                    (spw == 4'd2) ? {2'b0, trig_index[0]} :
+                                    {1'b0, trig_index[1:0]};
                     filled_s     <= filled_n;
                     pre_clamp_s  <= pre_clamp;
                     post_use     <= post_clamp;
@@ -224,8 +240,11 @@ module pvla_pretrig_bram #(
             rd_data    <= 32'd0;
         end else begin
             rd_valid_r <= 1'b0;
-            if (!dump_s[1])
+            if (!dump_s[1]) begin
                 dump_done <= 1'b0;
+                dumping   <= 1'b0;
+                rd_left   <= 32'd0;
+            end
             if (!dumping && !dump_done && dump_s[1] && done_s[1]) begin
                 dumping <= 1'b1;
                 rd_ptr  <= start_addr_r;
