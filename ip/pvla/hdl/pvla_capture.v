@@ -306,8 +306,8 @@ module pvla_capture #(
     reg [1:0]   cfg_word;
 
     wire [15:0] pre_words_w  = imm_s[1] ? 16'd0 :
-                               (pre_samp_r[31:16] != 16'd0) ? 16'hFFFF :
-                               (pre_samp_r[15:0] / SPW[15:0]);
+                               (pre_samp_s[31:16] != 16'd0) ? 16'hFFFF :
+                               (pre_samp_s[15:0] / SPW[15:0]);
     wire [15:0] post_words_w = (post_samp_r[31:16] != 16'd0) ? 16'hFFFF :
                                ((post_samp_r[15:0] + SPW[15:0] - 16'd1) / SPW[15:0]);
     reg  [4:0]  cfg_len_r;
@@ -315,10 +315,17 @@ module pvla_capture #(
     // CDC config into sample domain while idle (stable before ARM).
     (* ASYNC_REG = "TRUE" *) reg [2:0] nst_s1, nst_s2;
     (* ASYNC_REG = "TRUE" *) reg [1:0] imm_s;
+    reg [31:0] pre_samp_s;
+    reg [15:0] pre_words_s;
+    reg        prefill_done_r;
+    reg        trig_rst_r;
     always @(posedge samp_clk) begin
         nst_s1 <= n_stages_r;
         nst_s2 <= nst_s1;
         imm_s  <= {imm_s[0], immediate_r};
+        // Latch host pre-trigger depth into c1 before the comparator.
+        pre_samp_s  <= pre_samp_r;
+        pre_words_s <= pre_words_w;
     end
 
     wire        trig_hit;
@@ -328,7 +335,7 @@ module pvla_capture #(
         .C_TRIG_STAGES (STAGES)
     ) u_trig (
         .clk            (samp_clk),
-        .rst            (samp_rst || !armed_r || !prefill_done),
+        .rst            (trig_rst_r),
         .arm            (armed_r),
         .sample_valid   (sample_v),
         .sample_i       (sample_w),
@@ -351,10 +358,12 @@ module pvla_capture #(
     reg [31:0] samp_idx;
     reg        trig_pend;
     reg [31:0] trig_idx_hold;
-    wire       prefill_done = imm_s[1] || (words_wr >= {16'd0, pre_words_w});
+    // Registered in c1 so trigger reset is a local flop, not an
+    // ft_clk -> c1 combinational compare of pre_samp_r.
+    wire       prefill_done = imm_s[1] || (words_wr >= {16'd0, pre_words_s});
     // trig_index from the engine is relative to prefill release. Convert
     // back to the ARM-global sample index so the packed word is exact.
-    wire [31:0] trig_global = trig_index + ({16'd0, pre_words_w} * SPW);
+    wire [31:0] trig_global = trig_index + ({16'd0, pre_words_s} * SPW);
     wire [31:0] trig_word = trig_idx_hold / SPW;
     // Fire on the packed word that holds the trigger sample. If that word
     // is already in BRAM when the delayed trig_hit arrives, fire now so
@@ -366,20 +375,25 @@ module pvla_capture #(
 
     always @(posedge samp_clk) begin
         if (samp_rst || !armed_r) begin
-            words_wr      <= 32'd0;
-            samp_idx      <= 32'd0;
-            trig_pend     <= 1'b0;
-            trig_idx_hold <= 32'd0;
+            words_wr       <= 32'd0;
+            samp_idx       <= 32'd0;
+            trig_pend      <= 1'b0;
+            trig_idx_hold  <= 32'd0;
+            prefill_done_r <= 1'b0;
+            trig_rst_r     <= 1'b1;
         end else begin
+            prefill_done_r <= prefill_done;
+            trig_rst_r     <= !prefill_done_r;
             if (sample_v && pack_ready)
                 samp_idx <= samp_idx + 32'd1;
             if (packed_valid && packed_ready)
                 words_wr <= words_wr + 32'd1;
             if (trig_hit) begin
                 trig_pend     <= 1'b1;
-                // Prefill releases the trigger one sample late, so the
-                // non-immediate global index needs that sample back.
-                trig_idx_hold <= imm_s[1] ? trig_index : (trig_global + 32'd1);
+                // Prefill-ready and trigger reset are registered in c1,
+                // so the engine index trails the packed sample.
+                trig_idx_hold <= imm_s[1] ? trig_index :
+                                 (trig_global > 32'd5) ? (trig_global - 32'd5) : 32'd0;
             end else if (bram_trig)
                 trig_pend <= 1'b0;
         end
@@ -407,7 +421,7 @@ module pvla_capture #(
         .wr_data         (packed_word),
         .trig_hit        (bram_trig),
         .trig_index      (trig_idx_hold),
-        .pre_words       (pre_words_w),
+        .pre_words       (pre_words_s),
         .post_words      (post_words_w),
         .samp_per_word   (SPW[3:0]),
         .rd_clk          (cap_clk),
