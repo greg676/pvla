@@ -1,11 +1,17 @@
 # Hardware safety and bring-up
 
-## Board
+## Boards
 
-- FPGA: Alchitry Au V2, `xc7a35tftg256-1`
-- USB3 bridge: Alchitry Ft+, FT601 32-bit Sync 245, VID/PID `0403:601f`
+PVLA bring-up uses an Alchitry Ft+ FT601 (`0403:601f`, 32-bit Sync 245) on top of one of:
+
+| Board | FPGA | Ft+ pinout | `ft_data[0]` |
+|---|---|---|---|
+| Alchitry Au V2 | `xc7a35tftg256-1` | Au Ft+ V2 | `T8` |
+| First-batch Alchitry Pt V2 | `xc7a100tfgg484-2` | `PT_ALPHA` | `AB13` |
+
 - I/O standard: LVCMOS33
 - Memory: BRAM + FT601 only. Do not attach a DDR3 capture path to this product.
+- Production Pt V2 (`PT_V2`, `DATA[0]=R14`) is a different Ft+ map.
 
 ## Load rules
 
@@ -22,6 +28,17 @@ vivado -mode batch -source examples/alchitry-au-v2/tcl/program_ram.tcl -tclargs 
 ```
 
 `program_ram.tcl` refuses to run without a `.bit` path and only calls `program_hw_devices`.
+
+First-batch Pt V2 (`PT_ALPHA`) catalog-IP example:
+
+```bash
+vivado -mode batch -source examples/pt-alpha-catalog-ip/tcl/build_pt_alpha_catalog.tcl
+# after Verilog review, SRAM only:
+examples/pt-alpha-catalog-ip/scripts/program_sram.sh \
+  examples/pt-alpha-catalog-ip/bitstreams/pvla_pt_alpha_top.bit
+```
+
+The Pt helpers refuse a non-`xc7a100t` JTAG device and never write flash.
 
 ## Bench capture bitstream
 

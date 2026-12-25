@@ -213,6 +213,7 @@ proc pvla_add_xdc { relpath {synth 1} } {
     set_property used_in {implementation} $f
   }
   catch { set_property scoped_to_ref pvla $f }
+  catch { set_property SCOPED_TO_REF pvla $f }
   return $f
 }
 
@@ -323,11 +324,20 @@ catch {
 #   CONFIG.PRIM_IN_FREQ 100.000  CONFIG.PRIMITIVE MMCM
 
 set_property previous_version_for_upgrade greg676:user:pvla:1.0 [ipx::current_core]
-set_property core_revision 16 [ipx::current_core]
+set_property core_revision 17 [ipx::current_core]
 
 ipx::create_xgui_files [ipx::current_core]
 ipx::update_checksums [ipx::current_core]
 ipx::save_core [ipx::current_core]
+
+# save_core has dropped per-file XDC enablement / scoped_to_ref in the
+# committed catalog XML. Re-stamp so C_BOARD cannot enable every Ft+ pin
+# map at once (AU ft_data[26] on H4 vs PT ft_clk on H4).
+if {[catch {
+  exec python3 [file join $ip_dir scripts/stamp_xdc_enablement.py]
+} stamp_err]} {
+  puts "WARNING: could not stamp XDC enablement into component.xml: $stamp_err"
+}
 
 set_property ip_repo_paths $ip_dir [current_project]
 update_ip_catalog

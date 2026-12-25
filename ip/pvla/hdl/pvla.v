@@ -39,6 +39,7 @@ module pvla #(
     input  wire [C_NUM_CH-1:0]         probe_i,
 
     output wire [7:0]                  status_o,
+    output wire                        mmcm_locked_o,
 
     input  wire                        ft_clk,
     inout  wire [31:0]                 ft_data,
@@ -162,8 +163,18 @@ module pvla #(
         end
     endgenerate
 
-    assign samp_rst = (C_SAMPLE_CLK_SRC != 0) ? ~sample_rst_n
-                                             : (cap_rst | ~mmcm_locked);
+    wire samp_rst_async = (C_SAMPLE_CLK_SRC != 0) ? ~sample_rst_n
+                                                 : (cap_rst | ~mmcm_locked);
+    // Sample-domain reset synchronizer. Combo cap_rst|~mmcm_locked into
+    // the 400 MHz packer was the pack4 word-register reset path.
+    (* ASYNC_REG = "TRUE" *) reg [1:0] samp_rst_s;
+    always @(posedge samp_clk or posedge samp_rst_async) begin
+        if (samp_rst_async)
+            samp_rst_s <= 2'b11;
+        else
+            samp_rst_s <= {samp_rst_s[0], 1'b0};
+    end
+    assign samp_rst = samp_rst_s[1];
 
     wire        cmd_valid;
     wire [31:0] cmd_data;
@@ -287,5 +298,6 @@ module pvla #(
     assign status_o[5] = (source_sel == 2'd2);
     assign status_o[6] = tx_active;
     assign status_o[7] = fifo_empty;
+    assign mmcm_locked_o = mmcm_locked;
 
 endmodule

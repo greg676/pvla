@@ -6,6 +6,11 @@
 - 4-stage sequential fabric trigger (levels, edges, pulse widths) and circular pre-trigger BRAM (`C_PRETRIG_BRAM`, default 16 RAMB36 / 64 KiB).
 - Host OUT `CFG` / `ARM` / `QUERY` / `ABORT`, CLI wiring, and PulseView `.sr` trigger metadata.
 - Wizard parameters `C_PRETRIG_BRAM` and `C_TRIG_STAGES`.
+- Catalog `component.xml` now keeps per-board XDC `spirit`/`xilinx` enablement and `scopedToRef`, so `C_BOARD` no longer enables every Ft+ pin map at once.
+- FT601 `ft_txe` is consumed from the registered `txe_r` sample, closing the 100 MHz input-to-`lock_idx_r` setup path without changing Lucid DATA-before-WR.
+- Pack4 reset is registered for the 400 MHz / 2.5 ns sample domain.
+- `ftplus_ft601_impl.xdc` guards empty `get_cells` queries (Common 17-55).
+- `examples/pt-alpha-catalog-ip/` batch-builds the catalog IP on `xc7a100tfgg484-2` with a ~2 Hz LED0 heartbeat. SRAM-only program helpers.
 
 ## 0.1.0 — 2026-12-24
 

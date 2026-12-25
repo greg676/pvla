@@ -60,6 +60,7 @@ Status IN is four words: compat flags + lock index, overflow count, drop count, 
 |---|---|
 | `ip/pvla/hdl/pvla.v` | Catalog IP / wizard product |
 | `examples/alchitry-au-v2/rtl/la/la_capture_top.v` | Bench capture bitstream used for SRAM bring-up |
+| `examples/pt-alpha-catalog-ip/rtl/pvla_pt_alpha_top.v` | PT_ALPHA wrapper around catalog IP `greg676:user:pvla:1.0` |
 
 The live PulseView stream on the bench came from the example capture top. The catalog IP is the product drop-in; BD GUI → USB samples still needs a Vivado + hardware smoke test.
 

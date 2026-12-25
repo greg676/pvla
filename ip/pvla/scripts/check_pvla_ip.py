@@ -119,6 +119,37 @@ def main() -> int:
         must_exist(IP / rel)
 
     must_exist(AU / "tcl" / "pvla_bd_example.tcl")
+    PT = REPO / "examples" / "pt-alpha-catalog-ip"
+    must_exist(PT / "rtl" / "pvla_pt_alpha_top.v")
+    must_exist(PT / "tcl" / "build_pt_alpha_catalog.tcl")
+    must_exist(PT / "tcl" / "program_ram.tcl")
+    must_exist(PT / "scripts" / "program_sram.sh")
+    must_exist(PT / "constraints" / "pt_alpha_board.xdc")
+    pt_top = (PT / "rtl" / "pvla_pt_alpha_top.v").read_text()
+    if "pvla_0" not in pt_top:
+        err("PT_ALPHA example must instantiate catalog IP pvla_0")
+    if "HB_HALF_CYCLES" not in pt_top or "25_000_000" not in pt_top:
+        err("PT_ALPHA example LED0 must be a ~2 Hz heartbeat")
+    pt_build = (PT / "tcl" / "build_pt_alpha_catalog.tcl").read_text()
+    for token in (
+        "greg676:user:pvla:1.0", "C_BOARD {0}", "C_NUM_CH {8}",
+        "C_SAMPLE_MHZ {200}", "C_PRETRIG_BRAM {16}", "C_TRIG_STAGES {4}",
+        "xc7a100tfgg484-2",
+    ):
+        if token not in pt_build:
+            err(f"PT_ALPHA catalog build missing {token}")
+    pt_xdc = (PT / "constraints" / "pt_alpha_board.xdc").read_text()
+    for pin in ("P19", "P20", "T21", "R19", "V22", "U21", "T20", "W20"):
+        if pin not in pt_xdc:
+            err(f"PT_ALPHA board XDC missing LED pin {pin}")
+    pt_ram = (PT / "tcl" / "program_ram.tcl").read_text()
+    if "xc7a100t" not in pt_ram or "program_hw_devices" not in pt_ram:
+        err("PT_ALPHA program_ram.tcl must be SRAM-only and require xc7a100t")
+    pt_sh = (PT / "scripts" / "program_sram.sh").read_text()
+    if "--write-sram" not in pt_sh or "--write-flash" not in pt_sh:
+        err("program_sram.sh must use --write-sram and refuse --write-flash")
+    if "xc7a100t" not in pt_sh:
+        err("program_sram.sh must refuse a non-xc7a100t device")
     must_exist(AU / "rtl" / "la" / "la_capture_core.v")
     board_dir = BOARD / "1.0"
     must_exist(board_dir / "board.xml")
@@ -274,7 +305,9 @@ def main() -> int:
         "C_SAMPLE_DIV", "C_SAMPLE_CLK_SRC", "probe_i",
         "ftplus_ft601_pt_alpha.xdc", "ftplus_ft601_pt_v2.xdc",
         "ftplus_ft601_au_v2.xdc",
-        "xgui/pvla_v1_0.tcl", "SCOPED_TO_REF",
+        "xgui/pvla_v1_0.tcl", "scopedToRef",
+        "spirit:enablement", "xilinx:enablement",
+        "mmcm_locked_o",
         "hdl/ft601_sync_fifo.v",
         "hdl/la_fifo36_fwft.v",
         "hdl/la_pattern_cmp.v",
@@ -308,6 +341,29 @@ def main() -> int:
         err("component.xml default C_HAS_AXI must stay 0")
     if "BOARD.ASSOCIATED_PARAM" in xml:
         err("component.xml must not set BOARD.ASSOCIATED_PARAM")
+    check_xdc_enablement(xml)
+
+    phy_code = "\n".join(
+        ln.split("//", 1)[0] for ln in phy.splitlines() if not ln.lstrip().startswith("//")
+    )
+    if re.search(r"can_wr\s*=.*ft_txe", phy_code):
+        err("ft601_sync_fifo.v must gate can_wr from registered txe_r, not live ft_txe")
+    if "txe_r == 1'b0" not in phy and "(txe_r == 1'b0)" not in phy:
+        err("ft601_sync_fifo.v must use registered txe_r for write enable")
+
+    packer_code = "\n".join(
+        ln.split("//", 1)[0] for ln in packer.splitlines() if not ln.lstrip().startswith("//")
+    )
+    if re.search(r"if\s*\(\s*rst\s*\|\|\s*!arm\s*\)", packer_code):
+        err("pvla_word_packer.v must not combo-reset on rst||!arm (400 MHz pack4 path)")
+    if "rst_r" not in packer:
+        err("pvla_word_packer.v must register reset for the 400 MHz pack4 path")
+
+    impl = (IP / "xdc" / "ftplus_ft601_impl.xdc").read_text()
+    if "llength" not in impl:
+        err("ftplus_ft601_impl.xdc must guard empty get_cells lists (Common 17-55)")
+    if "be_i_r_reg" not in impl or "be_o_r_reg" not in impl:
+        err("ftplus_ft601_impl.xdc must still name BE IOB registers")
 
     gui = (IP / "xgui" / "pvla_v1_0.tcl").read_text()
     for token in (
@@ -324,6 +380,11 @@ def main() -> int:
         err("packager must call ipx::package_project")
     if "scoped_to_ref" not in pkg:
         err("packager must SCOPED_TO_REF XDCs")
+    if "enablement_tcl_expr" not in pkg:
+        err("packager must set per-board XDC enablement_tcl_expr")
+    if "stamp_xdc_enablement.py" not in pkg:
+        err("packager must re-stamp component.xml XDC enablement after save_core")
+    must_exist(IP / "scripts" / "stamp_xdc_enablement.py")
     if "hdl/ft601_sync_fifo.v" not in pkg:
         err("packager must include in-tree FT601 PHY RTL")
     if "AU_V2" not in pkg:
@@ -476,6 +537,60 @@ def main() -> int:
     print("  XDC    : PT_ALPHA / PT_V2 / AU_V2 DATA[0:13] match pin maps")
     dump_catalog_gaps()
     return 0
+
+
+BOARD_XDC_ENABLEMENT = {
+    "xdc/ftplus_ft601_pt_alpha.xdc": ("C_BOARD", "$C_BOARD == 0"),
+    "xdc/ftplus_ft601_pt_v2.xdc": ("C_BOARD", "$C_BOARD == 1"),
+    "xdc/ftplus_ft601_au_v2.xdc": ("C_BOARD", "$C_BOARD == 2"),
+    "xdc/au_v2_sysclk.xdc": ("C_BOARD", "$C_BOARD == 2"),
+    "xdc/pt_v2_sysclk.xdc": ("C_BOARD", "$C_BOARD == 0"),
+    "xdc/br_bank_a_8ch.xdc": ("C_INCLUDE_BR_XDC", "C_INCLUDE_BR_XDC"),
+}
+
+
+def check_xdc_enablement(xml: str) -> None:
+    """Fail if a board-specific XDC lacks enablement in component.xml."""
+    files = list(
+        re.finditer(
+            r"<spirit:file>\s*<spirit:name>(xdc/[^<]+)</spirit:name>(.*?)</spirit:file>",
+            xml,
+            re.S,
+        )
+    )
+    if not files:
+        err("component.xml has no XDC file entries")
+        return
+    seen: dict[str, int] = {}
+    for m in files:
+        name, body = m.group(1), m.group(2)
+        seen[name] = seen.get(name, 0) + 1
+        has_en = (
+            "spirit:enablement" in body
+            or "xilinx:enablement" in body
+            or "spirit:isPresent" in body
+        )
+        if name in BOARD_XDC_ENABLEMENT:
+            param, token = BOARD_XDC_ENABLEMENT[name]
+            if not has_en:
+                err(f"component.xml {name} missing spirit/xilinx enablement")
+            if param not in body and token not in body:
+                err(f"component.xml {name} enablement must depend on {param}")
+            if "C_BOARD" not in body and name != "xdc/br_bank_a_8ch.xdc":
+                err(f"component.xml {name} is board-specific and must mention C_BOARD")
+        if name.endswith(".xdc") and "scopedToRef" not in body and "SCOPED_TO_REF" not in body:
+            err(f"component.xml {name} missing scopedToRef")
+    for name in BOARD_XDC_ENABLEMENT:
+        if name not in seen:
+            err(f"component.xml missing board XDC {name}")
+    # Verilog synthesis fileset must not carry unconstrained board pin XDCs.
+    m_vlog = re.search(
+        r"<spirit:name>xilinx_verilogsynthesis_view_fileset</spirit:name>(.*?)</spirit:fileSet>",
+        xml,
+        re.S,
+    )
+    if m_vlog and "ftplus_ft601_pt_alpha.xdc" in m_vlog.group(1):
+        err("board pin XDCs must not sit unconditioned in the Verilog synthesis fileset")
 
 
 def run_samp_clk_tb(tb: Path) -> bool:

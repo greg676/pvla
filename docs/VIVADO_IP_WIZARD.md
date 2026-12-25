@@ -65,3 +65,11 @@ python3 ip/pvla/scripts/tb_pvla_word_packer.py
 # tb_pvla_samp_clk.v runs from check_pvla_ip.py and make -C sim/la test
 xmllint --noout ip/pvla/component.xml
 ```
+
+`component.xml` keeps per-board XDC enablement (`C_BOARD` / `C_INCLUDE_BR_XDC`) and `scopedToRef pvla`. `check_pvla_ip.py` fails if a board pin XDC is missing that enablement.
+
+PT_ALPHA catalog-IP bitstream on `xc7a100tfgg484-2`:
+
+```bash
+vivado -mode batch -source examples/pt-alpha-catalog-ip/tcl/build_pt_alpha_catalog.tcl
+```

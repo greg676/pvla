@@ -209,7 +209,11 @@ module pvla_capture #(
     (* keep = "true" *) wire unused_mmcm_clk = clk100 | clk200 | clk400;
     (* ASYNC_REG = "TRUE" *) reg [1:0] lock_s;
     always @(posedge samp_clk) lock_s <= {lock_s[0], mmcm_locked};
-    wire pack_rst = samp_rst | ~lock_s[1];
+    // Register pack reset so the 400 MHz pack4 word CLR pin is not a
+    // combo path from samp_rst / MMCM lock / BRAM WRCLK.
+    (* keep = "true" *) reg pack_rst = 1'b1;
+    always @(posedge samp_clk)
+        pack_rst <= samp_rst | ~lock_s[1];
 
     wire [15:0] sample16;
     generate

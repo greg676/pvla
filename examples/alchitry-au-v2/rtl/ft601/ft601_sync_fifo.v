@@ -83,10 +83,17 @@ module ft601_sync_fifo #(
     endgenerate
 
     always @(posedge ft_clk) begin
-        rxf_r    <= ft_rxf;
-        txe_r    <= ft_txe;
-        data_i_r <= ft_data;
-        be_i_r   <= ft_be;
+        if (rst) begin
+            rxf_r    <= 1'b1;
+            txe_r    <= 1'b1;
+            data_i_r <= 32'd0;
+            be_i_r   <= 4'h0;
+        end else begin
+            rxf_r    <= ft_rxf;
+            txe_r    <= ft_txe;
+            data_i_r <= ft_data;
+            be_i_r   <= ft_be;
+        end
     end
 
     reg [1:0]  state;
@@ -105,9 +112,11 @@ module ft601_sync_fifo #(
     reg [10:0] burst_w;
     wire burst_room = (burst_w < TX_BURST_WORDS[10:0]);
 
-    // End the 4 KiB transaction by count (not TXE). Live TXE still gates WR
-    // if the ping-pong buffer is not ready. IOB WR; combo WR is WNS −6.5 ns.
-    wire can_wr    = writing && tx_valid && burst_room && (ft_txe == 1'b0) && !rst;
+    // End the 4 KiB transaction by count (not TXE). Gate WR from the
+    // fabric-registered TXE sample so ft_txe is not a combo input path
+    // into capture CE at 100 MHz. DATA is still registered one cycle
+    // before WR (Lucid DATA-before-WR). IOB WR; combo WR is WNS −6.5 ns.
+    wire can_wr    = writing && tx_valid && burst_room && (txe_r == 1'b0) && !rst;
     wire wr_n_c    = can_wr ? 1'b0 : 1'b1;
     wire reading_z = reading && !ALWAYS_DRIVE;
     wire data_oe_c = ~reading_z;
