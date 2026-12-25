@@ -196,7 +196,10 @@ catch { set_property enablement_dependency {$C_PHY == 1 || $C_SAMPLE_CLK_SRC == 
 
 # probe_i width follows C_NUM_CH (HDL parameter already drives the port)
 
-# ── Scoped XDCs (MIG-style pin files, attached to this instance) ─
+# Board PACKAGE_PIN maps stay in xdc/ as reference files. Do not package
+# them as IP-scoped XDCs: scoped get_ports hits internal instance pins
+# (Netlist 29-160) and a wrapper top must own PACKAGE_PIN / IOSTANDARD.
+# Timing / impl XDCs are valid without PACKAGE_PIN and stay in the IP.
 proc pvla_add_xdc { relpath {synth 1} } {
   set core [ipx::current_core]
   set fg [ipx::get_file_groups xilinx_implementation -of_objects $core]
@@ -212,28 +215,13 @@ proc pvla_add_xdc { relpath {synth 1} } {
   } else {
     set_property used_in {implementation} $f
   }
-  catch { set_property scoped_to_ref pvla $f }
-  catch { set_property SCOPED_TO_REF pvla $f }
   return $f
 }
 
-set f_alpha [pvla_add_xdc xdc/ftplus_ft601_pt_alpha.xdc 1]
-set f_v2    [pvla_add_xdc xdc/ftplus_ft601_pt_v2.xdc 1]
-set f_au    [pvla_add_xdc xdc/ftplus_ft601_au_v2.xdc 1]
-set f_time  [pvla_add_xdc xdc/ftplus_ft601_timing.xdc 1]
-set f_impl  [pvla_add_xdc xdc/ftplus_ft601_impl.xdc 0]
-set f_br    [pvla_add_xdc xdc/br_bank_a_8ch.xdc 1]
-set f_auclk [pvla_add_xdc xdc/au_v2_sysclk.xdc 1]
-set f_ptclk [pvla_add_xdc xdc/pt_v2_sysclk.xdc 1]
-
-set_property enablement_tcl_expr {$C_PHY == 0 && $C_BOARD == 0} $f_alpha
-set_property enablement_tcl_expr {$C_PHY == 0 && $C_BOARD == 1} $f_v2
-set_property enablement_tcl_expr {$C_PHY == 0 && $C_BOARD == 2} $f_au
+set f_time [pvla_add_xdc xdc/ftplus_ft601_timing.xdc 1]
+set f_impl [pvla_add_xdc xdc/ftplus_ft601_impl.xdc 0]
 set_property enablement_tcl_expr {$C_PHY == 0} $f_time
 set_property enablement_tcl_expr {$C_PHY == 0} $f_impl
-set_property enablement_tcl_expr {$C_INCLUDE_BR_XDC != 0} $f_br
-set_property enablement_tcl_expr {$C_PHY == 0 && $C_BOARD == 2} $f_auclk
-set_property enablement_tcl_expr {$C_PHY == 0 && ($C_BOARD == 0 || $C_BOARD == 1)} $f_ptclk
 
 # ── GUI ─────────────────────────────────────────────────────────
 proc setup_ip_gui {} {
@@ -324,15 +312,14 @@ catch {
 #   CONFIG.PRIM_IN_FREQ 100.000  CONFIG.PRIMITIVE MMCM
 
 set_property previous_version_for_upgrade greg676:user:pvla:1.0 [ipx::current_core]
-set_property core_revision 17 [ipx::current_core]
+set_property core_revision 18 [ipx::current_core]
 
 ipx::create_xgui_files [ipx::current_core]
 ipx::update_checksums [ipx::current_core]
 ipx::save_core [ipx::current_core]
 
-# save_core has dropped per-file XDC enablement / scoped_to_ref in the
-# committed catalog XML. Re-stamp so C_BOARD cannot enable every Ft+ pin
-# map at once (AU ft_data[26] on H4 vs PT ft_clk on H4).
+# Re-stamp so save_core cannot put board PACKAGE_PIN XDCs or
+# spirit:isPresent back into component.xml (IP_Flow 19-395 / 29-160).
 if {[catch {
   exec python3 [file join $ip_dir scripts/stamp_xdc_enablement.py]
 } stamp_err]} {

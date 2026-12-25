@@ -388,6 +388,8 @@ def run_hw(args: argparse.Namespace) -> int:
     try:
         if args.abort:
             dev.write(pack_out_cmd(CMD_ABORT, args.pattern_byte, args.trig_pct))
+            time.sleep(0.002)
+            dev.write(pack_out_cmd(CMD_QUERY, args.pattern_byte, args.trig_pct))
             st_raw = dev.read(4 * WORD)
             last_status = unpack_status_words(bytes_to_words(st_raw))
             print(f"status      : {last_status}")
@@ -408,6 +410,7 @@ def run_hw(args: argparse.Namespace) -> int:
                     pct=args.trig_pct,
                     immediate=args.immediate,
                 ))
+                dev.write(pack_out_cmd(CMD_QUERY, args.pattern_byte, args.trig_pct))
                 st_raw = dev.read(4 * WORD)
                 last_status = unpack_status_words(bytes_to_words(st_raw))
             dev.write(pack_out_cmd(CMD_ARM, args.pattern_byte, args.trig_pct))
@@ -417,6 +420,8 @@ def run_hw(args: argparse.Namespace) -> int:
             raw = dev.read(dump_bytes)
             payload.extend(raw)
             bytes_done = len(raw)
+            # Status is QUERY-only. Never read trailing words from the dump.
+            dev.write(pack_out_cmd(CMD_QUERY, args.pattern_byte, args.trig_pct))
             st_raw = dev.read(4 * WORD)
             if len(st_raw) == 4 * WORD:
                 last_status = unpack_status_words(bytes_to_words(st_raw))

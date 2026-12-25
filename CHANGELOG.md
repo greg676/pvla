@@ -6,11 +6,13 @@
 - 4-stage sequential fabric trigger (levels, edges, pulse widths) and circular pre-trigger BRAM (`C_PRETRIG_BRAM`, default 16 RAMB36 / 64 KiB).
 - Host OUT `CFG` / `ARM` / `QUERY` / `ABORT`, CLI wiring, and PulseView `.sr` trigger metadata.
 - Wizard parameters `C_PRETRIG_BRAM` and `C_TRIG_STAGES`.
-- Catalog `component.xml` now keeps per-board XDC `spirit`/`xilinx` enablement and `scopedToRef`, so `C_BOARD` no longer enables every Ft+ pin map at once.
+- Catalog `component.xml` packages only FT601 timing/impl XDCs. Board `PACKAGE_PIN` maps stay in the repo and are applied at the wrapper top level, avoiding Vivado 2025.2 `IP_Flow 19-395`, `Netlist 29-160`, and multi-board pin conflicts.
+- Pre-trigger freeze math and sequential-trigger pulse compares are pipelined for 200 MHz.
+- Sample dumps no longer trail status words. Status IN is QUERY-only. `ABORT` rearms cleanly for back-to-back captures.
 - FT601 `ft_txe` is consumed from the registered `txe_r` sample, closing the 100 MHz input-to-`lock_idx_r` setup path without changing Lucid DATA-before-WR.
 - Pack4 reset is registered for the 400 MHz / 2.5 ns sample domain.
-- `ftplus_ft601_impl.xdc` guards empty `get_cells` queries (Common 17-55).
-- `examples/pt-alpha-catalog-ip/` batch-builds the catalog IP on `xc7a100tfgg484-2` with a ~2 Hz LED0 heartbeat. SRAM-only program helpers.
+- `ftplus_ft601_impl.xdc` uses plain `-quiet` `set_property` statements (no `foreach`).
+- `examples/pt-alpha-catalog-ip/` batch-builds the catalog IP on `xc7a100tfgg484-2` with the shared Pt V2 LED map: 5.00 Hz LED0, lock/armed/triggered, version `1`. SRAM-only program helpers.
 
 ## 0.1.0 — 2026-12-24
 

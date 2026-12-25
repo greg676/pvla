@@ -104,14 +104,20 @@ module pvla_capture #(
     wire       ft_bidir = (C_PHY == 0) && (C_PAD_MODE == 0);
     wire       auto_run = (C_HAS_AXI == 0) && !ft_bidir;
     reg        fill_cap;
+    reg        abort_cap;
     (* ASYNC_REG = "TRUE" *) reg [1:0] fill_s;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] abort_s;
     always @(posedge samp_clk) begin
-        if (samp_rst)
-            fill_s <= 2'b00;
-        else
-            fill_s <= {fill_s[0], fill_cap};
+        if (samp_rst) begin
+            fill_s  <= 2'b00;
+            abort_s <= 2'b00;
+        end else begin
+            fill_s  <= {fill_s[0], fill_cap};
+            abort_s <= {abort_s[0], abort_cap};
+        end
     end
-    wire fill_samp = fill_s[1];
+    wire fill_samp  = fill_s[1];
+    wire abort_samp = abort_s[1];
     wire [1:0] src_eff = (C_INPUT_PATH != 0) ? SRC_PROBE : source_r;
 
     always @(posedge samp_clk) begin
@@ -367,7 +373,7 @@ module pvla_capture #(
     wire [31:0] rd_data;
     wire        rd_valid;
     reg         dump_req;
-    reg         rd_en;
+    wire        rd_en = dumping && !hold_v && !rd_valid;
     wire        capturing_bram = armed_r && !bram_frozen;
 
     assign packed_ready = capturing_bram;
@@ -378,7 +384,7 @@ module pvla_capture #(
         .wr_clk          (samp_clk),
         .wr_rst          (samp_rst),
         .arm             (armed_r),
-        .abort           (1'b0),
+        .abort           (abort_samp),
         .wr_en           (packed_valid && packed_ready),
         .wr_data         (packed_word),
         .trig_hit        (bram_trig),
@@ -461,9 +467,12 @@ module pvla_capture #(
                               (stat_idx == 2'd1) ? status_w1 :
                               (stat_idx == 2'd2) ? status_w2 : status_w3;
 
+    // Status IN is QUERY-only. Dump never trails status into the sample FIFO.
     wire        phy_tx_valid = dumping ? hold_v : (ft_bidir && (pkt_st == ST_STATUS));
     wire [31:0] phy_tx_data  = dumping ? hold_word : status_word;
     wire        status_fire  = (pkt_st == ST_STATUS) && tx_ready;
+    wire        host_abort   = cmd_ok && (cmd_op == OP_ABORT);
+    wire        host_query   = cmd_ok && (cmd_op == OP_QUERY);
 
     always @(posedge cap_clk) begin
         if (cap_rst) begin
@@ -471,7 +480,6 @@ module pvla_capture #(
             rx_ready_r  <= 1'b1;
             dumping     <= 1'b0;
             dump_req    <= 1'b0;
-            rd_en       <= 1'b0;
             beat        <= 10'd0;
             dump_left   <= 32'd0;
             n_stages_r  <= STAGES[2:0];
@@ -497,8 +505,10 @@ module pvla_capture #(
             fill_cap    <= auto_run;
             hold_word   <= 32'd0;
             hold_v      <= 1'b0;
+            abort_cap   <= 1'b0;
         end else begin
             ovf_r <= bram_ovf;
+            abort_cap <= 1'b0;
             if (cmp_hit && dumping && hold_v && !locked_r) begin
                 locked_r   <= 1'b1;
                 lock_idx_r <= dump_left[15:0];
@@ -511,7 +521,6 @@ module pvla_capture #(
                     dump_req  <= 1'b1;
                     dumping   <= 1'b1;
                     dump_left <= bram_window;
-                    rd_en     <= 1'b1;
                 end else if (dumping) begin
                     if (rd_valid) begin
                         hold_word <= rd_data;
@@ -522,7 +531,6 @@ module pvla_capture #(
                         if (dump_left <= 32'd1) begin
                             dumping  <= 1'b0;
                             dump_req <= 1'b0;
-                            rd_en    <= 1'b0;
                             dumped_r <= 1'b1;
                             fill_cap <= 1'b0;
                         end else
@@ -534,7 +542,6 @@ module pvla_capture #(
                     ST_IDLE: begin
                         dumping    <= 1'b0;
                         dump_req   <= 1'b0;
-                        rd_en      <= 1'b0;
                         rx_ready_r <= 1'b1;
                         fill_cap   <= 1'b0;
                         hold_v     <= 1'b0;
@@ -567,15 +574,19 @@ module pvla_capture #(
                             fill_cap    <= 1'b1;
                             rx_ready_r  <= 1'b0;
                             pkt_st      <= ST_FILL;
-                        end else if (cmd_ok && ((cmd_op == OP_QUERY) ||
-                                                (cmd_op == OP_ABORT))) begin
-                            if (cmd_op == OP_ABORT) begin
-                                fill_cap <= 1'b0;
-                                dumped_r <= 1'b0;
-                            end
+                        end else if (host_query) begin
                             rx_ready_r <= 1'b0;
                             pkt_st     <= ST_STATUS;
                             stat_idx   <= 2'd0;
+                        end else if (host_abort) begin
+                            fill_cap   <= 1'b0;
+                            dumped_r   <= 1'b0;
+                            abort_cap  <= 1'b1;
+                            dumping    <= 1'b0;
+                            dump_req   <= 1'b0;
+                            hold_v     <= 1'b0;
+                            rx_ready_r <= 1'b1;
+                            pkt_st     <= ST_IDLE;
                         end
                     end
                     ST_CFG: begin
@@ -601,23 +612,28 @@ module pvla_capture #(
                                 cfg_word <= (cfg_word == 2'd2) ? 2'd0 : (cfg_word + 2'd1);
                             end
                             if (cfg_left <= 5'd1) begin
-                                pkt_st     <= ST_STATUS;
-                                rx_ready_r <= 1'b0;
+                                pkt_st     <= ST_IDLE;
+                                rx_ready_r <= 1'b1;
                                 stat_idx   <= 2'd0;
                             end
                             cfg_left <= cfg_left - 5'd1;
                         end
                     end
                     ST_FILL: begin
-                        rx_ready_r <= 1'b0;
+                        rx_ready_r <= 1'b1;
                         fill_cap   <= 1'b1;
                         dumping    <= 1'b0;
-                        if (done_c[1]) begin
+                        if (host_abort) begin
+                            fill_cap   <= 1'b0;
+                            abort_cap  <= 1'b1;
+                            dumped_r   <= 1'b0;
+                            rx_ready_r <= 1'b1;
+                            pkt_st     <= ST_IDLE;
+                        end else if (done_c[1]) begin
                             fill_cap  <= 1'b0;
                             dump_req  <= 1'b1;
                             dumping   <= 1'b1;
                             dump_left <= bram_window;
-                            rd_en     <= 1'b1;
                             beat      <= 10'd0;
                             locked_r  <= 1'b1;
                             lock_idx_r<= bram_trig_idx[15:0];
@@ -625,27 +641,36 @@ module pvla_capture #(
                         end
                     end
                     ST_DUMP: begin
-                        rx_ready_r <= 1'b0;
+                        rx_ready_r <= 1'b1;
                         fill_cap   <= 1'b0;
-                        if (rd_valid) begin
-                            hold_word <= rd_data;
-                            hold_v    <= 1'b1;
-                        end
-                        if (hold_v && tx_ready) begin
-                            hold_v <= 1'b0;
-                            if (beat == 10'd1023)
-                                beat <= 10'd0;
-                            else
-                                beat <= beat + 10'd1;
-                            if (dump_left <= 32'd1) begin
-                                dumping  <= 1'b0;
-                                dump_req <= 1'b0;
-                                rd_en    <= 1'b0;
-                                dumped_r <= 1'b1;
-                                pkt_st   <= ST_STATUS;
-                                stat_idx <= 2'd0;
-                            end else
-                                dump_left <= dump_left - 32'd1;
+                        if (host_abort) begin
+                            dumping    <= 1'b0;
+                            dump_req   <= 1'b0;
+                            hold_v     <= 1'b0;
+                            abort_cap  <= 1'b1;
+                            dumped_r   <= 1'b0;
+                            pkt_st     <= ST_IDLE;
+                        end else begin
+                            // One BRAM word at a time: do not read while TX holds.
+                            if (rd_valid) begin
+                                hold_word <= rd_data;
+                                hold_v    <= 1'b1;
+                            end
+                            if (hold_v && tx_ready) begin
+                                hold_v <= 1'b0;
+                                if (beat == 10'd1023)
+                                    beat <= 10'd0;
+                                else
+                                    beat <= beat + 10'd1;
+                                if (dump_left <= 32'd1) begin
+                                    dumping    <= 1'b0;
+                                    dump_req   <= 1'b0;
+                                    dumped_r   <= 1'b1;
+                                    rx_ready_r <= 1'b1;
+                                    pkt_st     <= ST_IDLE;
+                                end else
+                                    dump_left <= dump_left - 32'd1;
+                            end
                         end
                     end
                     ST_STATUS: begin

@@ -1036,248 +1036,42 @@
     </spirit:fileSet>
 
 
+
     <spirit:fileSet>
       <spirit:name>xilinx_anylanguagesynthesis_view_fileset</spirit:name>
-      <spirit:file>
-        <spirit:name>xdc/ftplus_ft601_pt_alpha.xdc</spirit:name>
-        <spirit:userFileType>xdc</spirit:userFileType>
-        <spirit:userFileType>USED_IN_synthesis</spirit:userFileType>
-        <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
-        <spirit:isPresent spirit:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0) and (spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 0)">0</spirit:isPresent>
-        <spirit:vendorExtensions>
-          <spirit:enablement>
-            <spirit:isEnabled spirit:resolve="dependent" spirit:dependency="$C_PHY == 0 &amp;&amp; $C_BOARD == 0">false</spirit:isEnabled>
-          </spirit:enablement>
-          <xilinx:enablement>
-            <xilinx:isEnabled xilinx:resolve="dependent" xilinx:id="FILE_ENABLEMENT.ftplus_ft601_pt_alpha" xilinx:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0) and (spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 0)">false</xilinx:isEnabled>
-          </xilinx:enablement>
-          <xilinx:scopedToRef>pvla</xilinx:scopedToRef>
-        </spirit:vendorExtensions>
-      </spirit:file>
-      <spirit:file>
-        <spirit:name>xdc/ftplus_ft601_pt_v2.xdc</spirit:name>
-        <spirit:userFileType>xdc</spirit:userFileType>
-        <spirit:userFileType>USED_IN_synthesis</spirit:userFileType>
-        <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
-        <spirit:isPresent spirit:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0) and (spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 1)">0</spirit:isPresent>
-        <spirit:vendorExtensions>
-          <spirit:enablement>
-            <spirit:isEnabled spirit:resolve="dependent" spirit:dependency="$C_PHY == 0 &amp;&amp; $C_BOARD == 1">false</spirit:isEnabled>
-          </spirit:enablement>
-          <xilinx:enablement>
-            <xilinx:isEnabled xilinx:resolve="dependent" xilinx:id="FILE_ENABLEMENT.ftplus_ft601_pt_v2" xilinx:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0) and (spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 1)">false</xilinx:isEnabled>
-          </xilinx:enablement>
-          <xilinx:scopedToRef>pvla</xilinx:scopedToRef>
-        </spirit:vendorExtensions>
-      </spirit:file>
-      <spirit:file>
-        <spirit:name>xdc/ftplus_ft601_au_v2.xdc</spirit:name>
-        <spirit:userFileType>xdc</spirit:userFileType>
-        <spirit:userFileType>USED_IN_synthesis</spirit:userFileType>
-        <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
-        <spirit:isPresent spirit:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0) and (spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 2)">1</spirit:isPresent>
-        <spirit:vendorExtensions>
-          <spirit:enablement>
-            <spirit:isEnabled spirit:resolve="dependent" spirit:dependency="$C_PHY == 0 &amp;&amp; $C_BOARD == 2">true</spirit:isEnabled>
-          </spirit:enablement>
-          <xilinx:enablement>
-            <xilinx:isEnabled xilinx:resolve="dependent" xilinx:id="FILE_ENABLEMENT.ftplus_ft601_au_v2" xilinx:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0) and (spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 2)">true</xilinx:isEnabled>
-          </xilinx:enablement>
-          <xilinx:scopedToRef>pvla</xilinx:scopedToRef>
-        </spirit:vendorExtensions>
-      </spirit:file>
       <spirit:file>
         <spirit:name>xdc/ftplus_ft601_timing.xdc</spirit:name>
         <spirit:userFileType>xdc</spirit:userFileType>
         <spirit:userFileType>USED_IN_synthesis</spirit:userFileType>
         <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
-        <spirit:isPresent spirit:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0)">1</spirit:isPresent>
         <spirit:vendorExtensions>
-          <spirit:enablement>
-            <spirit:isEnabled spirit:resolve="dependent" spirit:dependency="$C_PHY == 0">true</spirit:isEnabled>
-          </spirit:enablement>
           <xilinx:enablement>
             <xilinx:isEnabled xilinx:resolve="dependent" xilinx:id="FILE_ENABLEMENT.ftplus_ft601_timing" xilinx:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0)">true</xilinx:isEnabled>
           </xilinx:enablement>
-          <xilinx:scopedToRef>pvla</xilinx:scopedToRef>
-        </spirit:vendorExtensions>
-      </spirit:file>
-      <spirit:file>
-        <spirit:name>xdc/br_bank_a_8ch.xdc</spirit:name>
-        <spirit:userFileType>xdc</spirit:userFileType>
-        <spirit:userFileType>USED_IN_synthesis</spirit:userFileType>
-        <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
-        <spirit:isPresent spirit:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_INCLUDE_BR_XDC&apos;)) != 0)">0</spirit:isPresent>
-        <spirit:vendorExtensions>
-          <spirit:enablement>
-            <spirit:isEnabled spirit:resolve="dependent" spirit:dependency="$C_INCLUDE_BR_XDC != 0">false</spirit:isEnabled>
-          </spirit:enablement>
-          <xilinx:enablement>
-            <xilinx:isEnabled xilinx:resolve="dependent" xilinx:id="FILE_ENABLEMENT.br_bank_a_8ch" xilinx:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_INCLUDE_BR_XDC&apos;)) != 0)">false</xilinx:isEnabled>
-          </xilinx:enablement>
-          <xilinx:scopedToRef>pvla</xilinx:scopedToRef>
-        </spirit:vendorExtensions>
-      </spirit:file>
-      <spirit:file>
-        <spirit:name>xdc/au_v2_sysclk.xdc</spirit:name>
-        <spirit:userFileType>xdc</spirit:userFileType>
-        <spirit:userFileType>USED_IN_synthesis</spirit:userFileType>
-        <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
-        <spirit:isPresent spirit:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0) and (spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 2)">1</spirit:isPresent>
-        <spirit:vendorExtensions>
-          <spirit:enablement>
-            <spirit:isEnabled spirit:resolve="dependent" spirit:dependency="$C_PHY == 0 &amp;&amp; $C_BOARD == 2">true</spirit:isEnabled>
-          </spirit:enablement>
-          <xilinx:enablement>
-            <xilinx:isEnabled xilinx:resolve="dependent" xilinx:id="FILE_ENABLEMENT.au_v2_sysclk" xilinx:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0) and (spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 2)">true</xilinx:isEnabled>
-          </xilinx:enablement>
-          <xilinx:scopedToRef>pvla</xilinx:scopedToRef>
-        </spirit:vendorExtensions>
-      </spirit:file>
-      <spirit:file>
-        <spirit:name>xdc/pt_v2_sysclk.xdc</spirit:name>
-        <spirit:userFileType>xdc</spirit:userFileType>
-        <spirit:userFileType>USED_IN_synthesis</spirit:userFileType>
-        <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
-        <spirit:isPresent spirit:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0) and ((spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 0) or (spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 1))">0</spirit:isPresent>
-        <spirit:vendorExtensions>
-          <spirit:enablement>
-            <spirit:isEnabled spirit:resolve="dependent" spirit:dependency="$C_PHY == 0 &amp;&amp; ($C_BOARD == 0 || $C_BOARD == 1)">false</spirit:isEnabled>
-          </spirit:enablement>
-          <xilinx:enablement>
-            <xilinx:isEnabled xilinx:resolve="dependent" xilinx:id="FILE_ENABLEMENT.pt_v2_sysclk" xilinx:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0) and ((spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 0) or (spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 1))">false</xilinx:isEnabled>
-          </xilinx:enablement>
-          <xilinx:scopedToRef>pvla</xilinx:scopedToRef>
         </spirit:vendorExtensions>
       </spirit:file>
     </spirit:fileSet>
     <spirit:fileSet>
       <spirit:name>xilinx_implementation_view_fileset</spirit:name>
       <spirit:file>
-        <spirit:name>xdc/ftplus_ft601_pt_alpha.xdc</spirit:name>
-        <spirit:userFileType>xdc</spirit:userFileType>
-        <spirit:userFileType>USED_IN_synthesis</spirit:userFileType>
-        <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
-        <spirit:isPresent spirit:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0) and (spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 0)">0</spirit:isPresent>
-        <spirit:vendorExtensions>
-          <spirit:enablement>
-            <spirit:isEnabled spirit:resolve="dependent" spirit:dependency="$C_PHY == 0 &amp;&amp; $C_BOARD == 0">false</spirit:isEnabled>
-          </spirit:enablement>
-          <xilinx:enablement>
-            <xilinx:isEnabled xilinx:resolve="dependent" xilinx:id="FILE_ENABLEMENT.ftplus_ft601_pt_alpha" xilinx:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0) and (spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 0)">false</xilinx:isEnabled>
-          </xilinx:enablement>
-          <xilinx:scopedToRef>pvla</xilinx:scopedToRef>
-        </spirit:vendorExtensions>
-      </spirit:file>
-      <spirit:file>
-        <spirit:name>xdc/ftplus_ft601_pt_v2.xdc</spirit:name>
-        <spirit:userFileType>xdc</spirit:userFileType>
-        <spirit:userFileType>USED_IN_synthesis</spirit:userFileType>
-        <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
-        <spirit:isPresent spirit:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0) and (spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 1)">0</spirit:isPresent>
-        <spirit:vendorExtensions>
-          <spirit:enablement>
-            <spirit:isEnabled spirit:resolve="dependent" spirit:dependency="$C_PHY == 0 &amp;&amp; $C_BOARD == 1">false</spirit:isEnabled>
-          </spirit:enablement>
-          <xilinx:enablement>
-            <xilinx:isEnabled xilinx:resolve="dependent" xilinx:id="FILE_ENABLEMENT.ftplus_ft601_pt_v2" xilinx:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0) and (spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 1)">false</xilinx:isEnabled>
-          </xilinx:enablement>
-          <xilinx:scopedToRef>pvla</xilinx:scopedToRef>
-        </spirit:vendorExtensions>
-      </spirit:file>
-      <spirit:file>
-        <spirit:name>xdc/ftplus_ft601_au_v2.xdc</spirit:name>
-        <spirit:userFileType>xdc</spirit:userFileType>
-        <spirit:userFileType>USED_IN_synthesis</spirit:userFileType>
-        <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
-        <spirit:isPresent spirit:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0) and (spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 2)">1</spirit:isPresent>
-        <spirit:vendorExtensions>
-          <spirit:enablement>
-            <spirit:isEnabled spirit:resolve="dependent" spirit:dependency="$C_PHY == 0 &amp;&amp; $C_BOARD == 2">true</spirit:isEnabled>
-          </spirit:enablement>
-          <xilinx:enablement>
-            <xilinx:isEnabled xilinx:resolve="dependent" xilinx:id="FILE_ENABLEMENT.ftplus_ft601_au_v2" xilinx:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0) and (spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 2)">true</xilinx:isEnabled>
-          </xilinx:enablement>
-          <xilinx:scopedToRef>pvla</xilinx:scopedToRef>
-        </spirit:vendorExtensions>
-      </spirit:file>
-      <spirit:file>
         <spirit:name>xdc/ftplus_ft601_timing.xdc</spirit:name>
         <spirit:userFileType>xdc</spirit:userFileType>
         <spirit:userFileType>USED_IN_synthesis</spirit:userFileType>
         <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
-        <spirit:isPresent spirit:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0)">1</spirit:isPresent>
         <spirit:vendorExtensions>
-          <spirit:enablement>
-            <spirit:isEnabled spirit:resolve="dependent" spirit:dependency="$C_PHY == 0">true</spirit:isEnabled>
-          </spirit:enablement>
           <xilinx:enablement>
             <xilinx:isEnabled xilinx:resolve="dependent" xilinx:id="FILE_ENABLEMENT.ftplus_ft601_timing" xilinx:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0)">true</xilinx:isEnabled>
           </xilinx:enablement>
-          <xilinx:scopedToRef>pvla</xilinx:scopedToRef>
         </spirit:vendorExtensions>
       </spirit:file>
       <spirit:file>
         <spirit:name>xdc/ftplus_ft601_impl.xdc</spirit:name>
         <spirit:userFileType>xdc</spirit:userFileType>
         <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
-        <spirit:isPresent spirit:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0)">1</spirit:isPresent>
         <spirit:vendorExtensions>
-          <spirit:enablement>
-            <spirit:isEnabled spirit:resolve="dependent" spirit:dependency="$C_PHY == 0">true</spirit:isEnabled>
-          </spirit:enablement>
           <xilinx:enablement>
             <xilinx:isEnabled xilinx:resolve="dependent" xilinx:id="FILE_ENABLEMENT.ftplus_ft601_impl" xilinx:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0)">true</xilinx:isEnabled>
           </xilinx:enablement>
-          <xilinx:scopedToRef>pvla</xilinx:scopedToRef>
-        </spirit:vendorExtensions>
-      </spirit:file>
-      <spirit:file>
-        <spirit:name>xdc/br_bank_a_8ch.xdc</spirit:name>
-        <spirit:userFileType>xdc</spirit:userFileType>
-        <spirit:userFileType>USED_IN_synthesis</spirit:userFileType>
-        <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
-        <spirit:isPresent spirit:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_INCLUDE_BR_XDC&apos;)) != 0)">0</spirit:isPresent>
-        <spirit:vendorExtensions>
-          <spirit:enablement>
-            <spirit:isEnabled spirit:resolve="dependent" spirit:dependency="$C_INCLUDE_BR_XDC != 0">false</spirit:isEnabled>
-          </spirit:enablement>
-          <xilinx:enablement>
-            <xilinx:isEnabled xilinx:resolve="dependent" xilinx:id="FILE_ENABLEMENT.br_bank_a_8ch" xilinx:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_INCLUDE_BR_XDC&apos;)) != 0)">false</xilinx:isEnabled>
-          </xilinx:enablement>
-          <xilinx:scopedToRef>pvla</xilinx:scopedToRef>
-        </spirit:vendorExtensions>
-      </spirit:file>
-      <spirit:file>
-        <spirit:name>xdc/au_v2_sysclk.xdc</spirit:name>
-        <spirit:userFileType>xdc</spirit:userFileType>
-        <spirit:userFileType>USED_IN_synthesis</spirit:userFileType>
-        <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
-        <spirit:isPresent spirit:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0) and (spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 2)">1</spirit:isPresent>
-        <spirit:vendorExtensions>
-          <spirit:enablement>
-            <spirit:isEnabled spirit:resolve="dependent" spirit:dependency="$C_PHY == 0 &amp;&amp; $C_BOARD == 2">true</spirit:isEnabled>
-          </spirit:enablement>
-          <xilinx:enablement>
-            <xilinx:isEnabled xilinx:resolve="dependent" xilinx:id="FILE_ENABLEMENT.au_v2_sysclk" xilinx:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0) and (spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 2)">true</xilinx:isEnabled>
-          </xilinx:enablement>
-          <xilinx:scopedToRef>pvla</xilinx:scopedToRef>
-        </spirit:vendorExtensions>
-      </spirit:file>
-      <spirit:file>
-        <spirit:name>xdc/pt_v2_sysclk.xdc</spirit:name>
-        <spirit:userFileType>xdc</spirit:userFileType>
-        <spirit:userFileType>USED_IN_synthesis</spirit:userFileType>
-        <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
-        <spirit:isPresent spirit:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0) and ((spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 0) or (spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 1))">0</spirit:isPresent>
-        <spirit:vendorExtensions>
-          <spirit:enablement>
-            <spirit:isEnabled spirit:resolve="dependent" spirit:dependency="$C_PHY == 0 &amp;&amp; ($C_BOARD == 0 || $C_BOARD == 1)">false</spirit:isEnabled>
-          </spirit:enablement>
-          <xilinx:enablement>
-            <xilinx:isEnabled xilinx:resolve="dependent" xilinx:id="FILE_ENABLEMENT.pt_v2_sysclk" xilinx:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0) and ((spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 0) or (spirit:decode(id(&apos;PARAM_VALUE.C_BOARD&apos;)) = 1))">false</xilinx:isEnabled>
-          </xilinx:enablement>
-          <xilinx:scopedToRef>pvla</xilinx:scopedToRef>
         </spirit:vendorExtensions>
       </spirit:file>
     </spirit:fileSet>
@@ -1404,7 +1198,7 @@
       </xilinx:taxonomies>
       <xilinx:displayName>PVLA</xilinx:displayName>
       <xilinx:vendorDisplayName>greg676</xilinx:vendorDisplayName>
-      <xilinx:coreRevision>17</xilinx:coreRevision>
+      <xilinx:coreRevision>18</xilinx:coreRevision>
       <xilinx:upgrades>
         <xilinx:canUpgradeFrom>greg676:user:pvla:1.0</xilinx:canUpgradeFrom>
       </xilinx:upgrades>

@@ -119,7 +119,7 @@ module pvla_seq_trigger #(
         end
     end
 
-    // ── P2: pulse width + sequential FSM ─────────────────────────
+    // ── P2: register pulse limits / match so 200 MHz compares are local ─
     wire [2:0] n_st = (cfg_n_stages == 3'd0) ? 3'd1 :
                       (cfg_n_stages > STAGES[2:0]) ? STAGES[2:0] :
                       cfg_n_stages;
@@ -128,13 +128,44 @@ module pvla_seq_trigger #(
     reg [15:0] pw_r;
     reg        fired_r;
     reg        in_pulse;
+    reg [15:0] pmin_r, pmax_r, pw_next_r;
+    reg        instant_r, last_r, match_r, valid_p2;
+    reg [31:0] idx_p2;
+    reg        ge_min_r, gt_max_r, in_range_r;
 
-    wire [15:0] pmin = cfg_pulse_min[stage_r*16 +: 16];
-    wire [15:0] pmax = cfg_pulse_max[stage_r*16 +: 16];
-    wire        instant = (pmin == 16'd0) && (pmax == 16'd0);
-    wire        stage_match = match_p1[stage_r[1:0]];
-    wire        last_stage = (stage_r + 3'd1) >= n_st;
+    wire [15:0] pmin_c = cfg_pulse_min[stage_r*16 +: 16];
+    wire [15:0] pmax_c = cfg_pulse_max[stage_r*16 +: 16];
+    wire [15:0] pw_next_c = (pw_r != 16'hFFFF) ? (pw_r + 16'd1) : pw_r;
 
+    always @(posedge clk) begin
+        if (rst || !arm) begin
+            pmin_r    <= 16'd0;
+            pmax_r    <= 16'd0;
+            pw_next_r <= 16'd0;
+            instant_r <= 1'b1;
+            last_r    <= 1'b0;
+            match_r   <= 1'b0;
+            valid_p2  <= 1'b0;
+            idx_p2    <= 32'd0;
+            ge_min_r  <= 1'b0;
+            gt_max_r  <= 1'b0;
+            in_range_r<= 1'b0;
+        end else begin
+            pmin_r    <= pmin_c;
+            pmax_r    <= pmax_c;
+            pw_next_r <= pw_next_c;
+            instant_r <= (pmin_c == 16'd0) && (pmax_c == 16'd0);
+            last_r    <= (stage_r + 3'd1) >= n_st;
+            match_r   <= match_p1[stage_r[1:0]];
+            valid_p2  <= valid_p1;
+            idx_p2    <= idx_p1;
+            ge_min_r  <= (pw_next_c >= pmin_c);
+            gt_max_r  <= (pmax_c != 16'd0) && (pw_next_c > pmax_c);
+            in_range_r<= (pw_r >= pmin_r) && ((pmax_r == 16'd0) || (pw_r <= pmax_r));
+        end
+    end
+
+    // ── P3: pulse width + sequential FSM on registered compares ──
     always @(posedge clk) begin
         if (rst || !arm) begin
             trig_hit    <= 1'b0;
@@ -157,9 +188,9 @@ module pvla_seq_trigger #(
                     trig_hit   <= 1'b1;
                     trig_index <= idx_p1;
                     fired_r    <= 1'b1;
-                end else if (instant) begin
-                    if (stage_match) begin
-                        if (last_stage) begin
+                end else if ((pmin_r == 16'd0) && (pmax_r == 16'd0)) begin
+                    if (match_p1[stage_r[1:0]]) begin
+                        if ((stage_r + 3'd1) >= n_st) begin
                             trig_hit   <= 1'b1;
                             trig_index <= idx_p1;
                             fired_r    <= 1'b1;
@@ -170,15 +201,12 @@ module pvla_seq_trigger #(
                         end
                     end
                 end else begin
-                    // Pulse-width qualification on the current stage.
-                    if (stage_match) begin
+                    if (match_p1[stage_r[1:0]]) begin
                         in_pulse <= 1'b1;
-                        if (pw_r != 16'hFFFF)
-                            pw_r <= pw_r + 16'd1;
-                        // At-least (max==0): fire when duration hits min.
-                        if ((pmax == 16'd0) && (pmin != 16'd0) &&
-                            ((pw_r + 16'd1) >= pmin)) begin
-                            if (last_stage) begin
+                        pw_r     <= (pw_r != 16'hFFFF) ? (pw_r + 16'd1) : pw_r;
+                        if ((pmax_r == 16'd0) && (pmin_r != 16'd0) &&
+                            (((pw_r != 16'hFFFF) ? (pw_r + 16'd1) : pw_r) >= pmin_r)) begin
+                            if ((stage_r + 3'd1) >= n_st) begin
                                 trig_hit   <= 1'b1;
                                 trig_index <= idx_p1;
                                 fired_r    <= 1'b1;
@@ -187,19 +215,16 @@ module pvla_seq_trigger #(
                                 pw_r     <= 16'd0;
                                 in_pulse <= 1'b0;
                             end
-                        end else if ((pmax != 16'd0) &&
-                                     ((pw_r + 16'd1) > pmax)) begin
-                            // Exceeded max: reset the whole sequence.
+                        end else if (gt_max_r) begin
                             stage_r     <= 3'd0;
                             pw_r        <= 16'd0;
                             in_pulse    <= 1'b0;
                             seq_reset   <= 1'b1;
                         end
                     end else if (in_pulse) begin
-                        // Condition released. Check [min, max].
-                        if ((pw_r >= pmin) &&
-                            ((pmax == 16'd0) || (pw_r <= pmax))) begin
-                            if (last_stage) begin
+                        if ((pw_r >= pmin_r) &&
+                            ((pmax_r == 16'd0) || (pw_r <= pmax_r))) begin
+                            if ((stage_r + 3'd1) >= n_st) begin
                                 trig_hit   <= 1'b1;
                                 trig_index <= idx_p1;
                                 fired_r    <= 1'b1;
@@ -209,7 +234,6 @@ module pvla_seq_trigger #(
                                 in_pulse <= 1'b0;
                             end
                         end else begin
-                            // Too short: reset this stage, keep sequence.
                             pw_r        <= 16'd0;
                             in_pulse    <= 1'b0;
                             stage_reset <= 1'b1;

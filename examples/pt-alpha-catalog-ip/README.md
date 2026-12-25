@@ -18,14 +18,11 @@ Buffering is BRAM + FT601 only. No DDR3 / MIG.
 
 | LED | Pin | Meaning |
 |---|---|---|
-| 0 | `P19` | **~2 Hz heartbeat** (toggle every 250 ms). Distinct from an ~11.9 Hz blink. |
+| 0 | `P19` | **5.00 Hz heartbeat** (toggle every 10_000_000 of 100 MHz `clk`) |
 | 1 | `P20` | MMCM lock |
 | 2 | `T21` | Armed |
 | 3 | `R19` | Triggered |
-| 4 | `V22` | Overflow |
-| 5 | `U21` | Capture done |
-| 6 | `T20` | TX active |
-| 7 | `W20` | FT601 clock heartbeat |
+| 4..7 | `V22, U21, T20, W20` | Build version `1` (`led[4]` = LSB) |
 
 ## Build (gj-007, Vivado 2025.2)
 

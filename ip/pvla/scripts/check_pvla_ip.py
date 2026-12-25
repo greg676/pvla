@@ -128,8 +128,10 @@ def main() -> int:
     pt_top = (PT / "rtl" / "pvla_pt_alpha_top.v").read_text()
     if "pvla_0" not in pt_top:
         err("PT_ALPHA example must instantiate catalog IP pvla_0")
-    if "HB_HALF_CYCLES" not in pt_top or "25_000_000" not in pt_top:
-        err("PT_ALPHA example LED0 must be a ~2 Hz heartbeat")
+    if "HB_HALF_CYCLES" not in pt_top or "10_000_000" not in pt_top:
+        err("PT_ALPHA example LED0 must be a 5.00 Hz heartbeat")
+    if "PVLA_BUILD_VERSION" not in pt_top or "4'b0001" not in pt_top:
+        err("PT_ALPHA example LED[7:4] must be build version 1")
     pt_build = (PT / "tcl" / "build_pt_alpha_catalog.tcl").read_text()
     for token in (
         "greg676:user:pvla:1.0", "C_BOARD {0}", "C_NUM_CH {8}",
@@ -142,6 +144,8 @@ def main() -> int:
     for pin in ("P19", "P20", "T21", "R19", "V22", "U21", "T20", "W20"):
         if pin not in pt_xdc:
             err(f"PT_ALPHA board XDC missing LED pin {pin}")
+    if "ft_data[0]" not in pt_xdc or "AB13" not in pt_xdc or "ft_clk" not in pt_xdc:
+        err("PT_ALPHA board XDC must own top-level FT601 PACKAGE_PIN constraints")
     pt_ram = (PT / "tcl" / "program_ram.tcl").read_text()
     if "xc7a100t" not in pt_ram or "program_hw_devices" not in pt_ram:
         err("PT_ALPHA program_ram.tcl must be SRAM-only and require xc7a100t")
@@ -303,10 +307,8 @@ def main() -> int:
     for token in (
         "greg676", "pvla", "C_NUM_CH", "C_INPUT_PATH", "C_PAD_MODE",
         "C_SAMPLE_DIV", "C_SAMPLE_CLK_SRC", "probe_i",
-        "ftplus_ft601_pt_alpha.xdc", "ftplus_ft601_pt_v2.xdc",
-        "ftplus_ft601_au_v2.xdc",
-        "xgui/pvla_v1_0.tcl", "scopedToRef",
-        "spirit:enablement", "xilinx:enablement",
+        "ftplus_ft601_timing.xdc", "ftplus_ft601_impl.xdc",
+        "xgui/pvla_v1_0.tcl", "xilinx:enablement",
         "mmcm_locked_o",
         "hdl/ft601_sync_fifo.v",
         "hdl/la_fifo36_fwft.v",
@@ -322,13 +324,23 @@ def main() -> int:
         "BUSIF_ENABLEMENT.s_axi_aclk", "BUSIF_ENABLEMENT.s_axi_aresetn",
         "PORT_ENABLEMENT.s_axi_aclk", "PORT_ENABLEMENT.sample_clk",
         "PORT_ENABLEMENT.sample_rst_n", "xilinx_blockdiagram",
-        "au_v2_sysclk.xdc", "pt_v2_sysclk.xdc",
         "BUSIFPARAM_VALUE.CLK.FREQ_HZ",
     ):
         if token not in xml:
             err(f"component.xml missing {token!r}")
     if "xilinx:fileInfo" in xml:
         err("component.xml must not use nested xilinx:fileInfo (IP_Flow 19-395)")
+    if "spirit:isPresent" in xml:
+        err("component.xml must not use spirit:isPresent inside spirit:file (IP_Flow 19-395)")
+    if "scopedToRef" in xml:
+        err("component.xml must not scope PACKAGE_PIN XDCs to the IP instance")
+    for banned in (
+        "ftplus_ft601_pt_alpha.xdc", "ftplus_ft601_pt_v2.xdc",
+        "ftplus_ft601_au_v2.xdc", "au_v2_sysclk.xdc", "pt_v2_sysclk.xdc",
+        "br_bank_a_8ch.xdc",
+    ):
+        if banned in xml:
+            err(f"component.xml must not package board pin XDC {banned}")
     if "platforms/alchitry-" in xml:
         err("component.xml must not reference platform RTL paths")
     if "BUSIF_ENABLEMENT.s_axi_aclk" in xml and "C_HAS_AXI" not in xml.split("BUSIF_ENABLEMENT.s_axi_aclk")[1][:400]:
@@ -360,8 +372,10 @@ def main() -> int:
         err("pvla_word_packer.v must register reset for the 400 MHz pack4 path")
 
     impl = (IP / "xdc" / "ftplus_ft601_impl.xdc").read_text()
-    if "llength" not in impl:
-        err("ftplus_ft601_impl.xdc must guard empty get_cells lists (Common 17-55)")
+    if "foreach" in impl:
+        err("ftplus_ft601_impl.xdc must not use foreach (Designutils 20-1307)")
+    if "-quiet" not in impl:
+        err("ftplus_ft601_impl.xdc must -quiet empty get_cells lists (Common 17-55)")
     if "be_i_r_reg" not in impl or "be_o_r_reg" not in impl:
         err("ftplus_ft601_impl.xdc must still name BE IOB registers")
 
@@ -378,12 +392,12 @@ def main() -> int:
     pkg = (IP / "pvla_vivado_ip.tcl").read_text()
     if "ipx::package_project" not in pkg:
         err("packager must call ipx::package_project")
-    if "scoped_to_ref" not in pkg:
-        err("packager must SCOPED_TO_REF XDCs")
-    if "enablement_tcl_expr" not in pkg:
-        err("packager must set per-board XDC enablement_tcl_expr")
+    if "ftplus_ft601_timing.xdc" not in pkg or "ftplus_ft601_impl.xdc" not in pkg:
+        err("packager must include FT601 timing and impl XDCs")
+    if "pvla_add_xdc xdc/ftplus_ft601_pt_alpha.xdc" in pkg:
+        err("packager must not auto-include board PACKAGE_PIN XDCs")
     if "stamp_xdc_enablement.py" not in pkg:
-        err("packager must re-stamp component.xml XDC enablement after save_core")
+        err("packager must re-stamp component.xml XDC files after save_core")
     must_exist(IP / "scripts" / "stamp_xdc_enablement.py")
     if "hdl/ft601_sync_fifo.v" not in pkg:
         err("packager must include in-tree FT601 PHY RTL")
@@ -550,7 +564,7 @@ BOARD_XDC_ENABLEMENT = {
 
 
 def check_xdc_enablement(xml: str) -> None:
-    """Fail if a board-specific XDC lacks enablement in component.xml."""
+    """IP filesets may only carry timing/impl XDCs, never board pin maps."""
     files = list(
         re.finditer(
             r"<spirit:file>\s*<spirit:name>(xdc/[^<]+)</spirit:name>(.*?)</spirit:file>",
@@ -561,36 +575,22 @@ def check_xdc_enablement(xml: str) -> None:
     if not files:
         err("component.xml has no XDC file entries")
         return
+    allowed = {"xdc/ftplus_ft601_timing.xdc", "xdc/ftplus_ft601_impl.xdc"}
     seen: dict[str, int] = {}
     for m in files:
         name, body = m.group(1), m.group(2)
         seen[name] = seen.get(name, 0) + 1
-        has_en = (
-            "spirit:enablement" in body
-            or "xilinx:enablement" in body
-            or "spirit:isPresent" in body
-        )
-        if name in BOARD_XDC_ENABLEMENT:
-            param, token = BOARD_XDC_ENABLEMENT[name]
-            if not has_en:
-                err(f"component.xml {name} missing spirit/xilinx enablement")
-            if param not in body and token not in body:
-                err(f"component.xml {name} enablement must depend on {param}")
-            if "C_BOARD" not in body and name != "xdc/br_bank_a_8ch.xdc":
-                err(f"component.xml {name} is board-specific and must mention C_BOARD")
-        if name.endswith(".xdc") and "scopedToRef" not in body and "SCOPED_TO_REF" not in body:
-            err(f"component.xml {name} missing scopedToRef")
-    for name in BOARD_XDC_ENABLEMENT:
+        if name not in allowed:
+            err(f"component.xml must not package {name}")
+        if "xilinx:enablement" not in body:
+            err(f"component.xml {name} missing xilinx:enablement")
+        if "spirit:isPresent" in body:
+            err(f"component.xml {name} must not use spirit:isPresent")
+        if "scopedToRef" in body:
+            err(f"component.xml {name} must not set scopedToRef")
+    for name in allowed:
         if name not in seen:
-            err(f"component.xml missing board XDC {name}")
-    # Verilog synthesis fileset must not carry unconstrained board pin XDCs.
-    m_vlog = re.search(
-        r"<spirit:name>xilinx_verilogsynthesis_view_fileset</spirit:name>(.*?)</spirit:fileSet>",
-        xml,
-        re.S,
-    )
-    if m_vlog and "ftplus_ft601_pt_alpha.xdc" in m_vlog.group(1):
-        err("board pin XDCs must not sit unconditioned in the Verilog synthesis fileset")
+            err(f"component.xml missing {name}")
 
 
 def run_samp_clk_tb(tb: Path) -> bool:

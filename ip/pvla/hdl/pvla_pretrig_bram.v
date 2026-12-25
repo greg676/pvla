@@ -6,7 +6,9 @@
 //
 // Write while capturing. After trigger, keep C_POST words, then freeze.
 // Dump walks the captured window from (trig_addr - pre_words) with wrap.
-// No freeze-dump bank flags: dump starts only after the window is frozen.
+// Freeze math is pipelined across three cycles so the 200 MHz path
+// filled -> start_addr_r / window_words stays short. Dump latency of a
+// few cycles is fine. A new ARM after freeze restarts capture.
 module pvla_pretrig_bram #(
     parameter integer C_PRETRIG_BRAM = 16,
     parameter integer C_DEPTH_WORDS  = 0
@@ -61,27 +63,25 @@ module pvla_pretrig_bram #(
     reg [15:0]   post_use;
     reg          ovf_r;
     reg [AW-1:0] start_addr_r;
+    reg          arm_d;
+    reg [1:0]    frz_st;
+    reg [AW:0]   filled_s;
+    reg [15:0]   pre_clamp_s;
+    reg [AW-1:0] trig_addr_s;
+    reg [AW:0]   pre_calc;
+    reg [AW:0]   wrap_tmp;
 
     wire [15:0] pre_clamp  = pre_words;
     wire [15:0] post_clamp = post_words;
     wire        full       = (filled == DEPTH[AW:0]);
     wire [AW:0] filled_n   = (wr_en && !full) ? (filled + 1'b1) : filled;
+    wire        arm_rise   = arm && !arm_d;
 
     assign frozen          = frozen_r;
     assign capture_done    = done_r;
     assign overflow_sticky = ovf_r;
 
     wire [3:0] spw = (samp_per_word == 4'd0) ? 4'd4 : samp_per_word;
-
-    function [AW-1:0] wrap_sub;
-        input [AW-1:0] base;
-        input [15:0]   sub;
-        reg   [AW:0]   tmp;
-        begin
-            tmp = {1'b0, base} + DEPTH[AW:0] - sub;
-            wrap_sub = (tmp >= DEPTH) ? (tmp - DEPTH) : tmp[AW-1:0];
-        end
-    endfunction
 
     always @(posedge wr_clk) begin
         if (wr_rst || abort) begin
@@ -103,81 +103,98 @@ module pvla_pretrig_bram #(
             drop_cnt      <= 32'd0;
             wrap_cnt      <= 32'd0;
             ovf_r         <= 1'b0;
-        end else if (arm && !capturing && !frozen_r) begin
-            capturing    <= 1'b1;
-            done_r       <= 1'b0;
-            wr_ptr       <= {AW{1'b0}};
-            filled       <= {(AW+1){1'b0}};
-            wrap_cnt     <= 32'd0;
-            overflow_cnt <= 32'd0;
-            drop_cnt     <= 32'd0;
-            ovf_r        <= 1'b0;
-            post_run     <= 1'b0;
-        end else if (capturing && !frozen_r) begin
-            if (wr_en) begin
-                mem[wr_ptr] <= wr_data;
-                if (wr_ptr == (DEPTH - 1)) begin
-                    wr_ptr   <= {AW{1'b0}};
-                    wrap_cnt <= wrap_cnt + 32'd1;
-                end else
-                    wr_ptr <= wr_ptr + 1'b1;
-                if (!full)
-                    filled <= filled + 1'b1;
-            end
-
-            if (trig_hit && !post_run) begin
-                trig_addr    <= wr_en ? wr_ptr :
-                                (wr_ptr == {AW{1'b0}}) ? (DEPTH - 1) :
-                                (wr_ptr - 1'b1);
-                trig_index_o <= trig_index;
-                if ((filled_n == {(AW+1){1'b0}}) || (filled_n == 1))
-                    pre_use <= 16'd0;
-                else if ((filled_n - 1) < pre_clamp)
-                    pre_use <= filled_n[AW:0] - 16'd1;
+            arm_d         <= 1'b0;
+            frz_st        <= 2'd0;
+            filled_s      <= {(AW+1){1'b0}};
+            pre_clamp_s   <= 16'd0;
+            trig_addr_s   <= {AW{1'b0}};
+            pre_calc      <= {(AW+1){1'b0}};
+            wrap_tmp      <= {(AW+1){1'b0}};
+        end else begin
+            arm_d <= arm;
+            if (arm_rise) begin
+                capturing    <= 1'b1;
+                frozen_r     <= 1'b0;
+                done_r       <= 1'b0;
+                wr_ptr       <= {AW{1'b0}};
+                filled       <= {(AW+1){1'b0}};
+                wrap_cnt     <= 32'd0;
+                overflow_cnt <= 32'd0;
+                drop_cnt     <= 32'd0;
+                ovf_r        <= 1'b0;
+                post_run     <= 1'b0;
+                frz_st       <= 2'd0;
+            end else if (frz_st == 2'd1) begin
+                // Stage 1: clamp pre-trigger depth from the captured fill.
+                if ((filled_s == {(AW+1){1'b0}}) || (filled_s == 1))
+                    pre_calc <= {(AW+1){1'b0}};
+                else if ((filled_s - 1'b1) < pre_clamp_s)
+                    pre_calc <= filled_s - 1'b1;
                 else
-                    pre_use <= pre_clamp;
-                post_use <= post_clamp;
-                if (post_clamp == 16'd0) begin
-                    frozen_r      <= 1'b1;
-                    capturing     <= 1'b0;
-                    done_r        <= 1'b1;
-                    window_words  <= {16'd0, ((filled_n == 0) ? 16'd0 :
-                                      ((filled_n - 1) < pre_clamp) ?
-                                      (filled_n[AW:0] - 16'd1) : pre_clamp)} + 32'd1;
-                    trig_word_off <= {16'd0, ((filled_n <= 1) ? 16'd0 :
-                                      ((filled_n - 1) < pre_clamp) ?
-                                      (filled_n[AW:0] - 16'd1) : pre_clamp)};
-                    start_addr_r  <= wrap_sub(
-                        wr_en ? wr_ptr :
-                        (wr_ptr == {AW{1'b0}}) ? (DEPTH - 1) :
-                        (wr_ptr - 1'b1),
-                        ((filled_n <= 1) ? 16'd0 :
-                         ((filled_n - 1) < pre_clamp) ?
-                         (filled_n[AW:0] - 16'd1) : pre_clamp));
-                end else begin
-                    post_run  <= 1'b1;
-                    post_left <= post_clamp;
+                    pre_calc <= pre_clamp_s;
+                frz_st <= 2'd2;
+            end else if (frz_st == 2'd2) begin
+                // Stage 2: window size only. wrap_sub starts next cycle.
+                pre_use       <= pre_calc;
+                window_words  <= {{(32-(AW+1)){1'b0}}, pre_calc} + 32'd1 + {16'd0, post_use};
+                trig_word_off <= {{(32-(AW+1)){1'b0}}, pre_calc};
+                wrap_tmp      <= {1'b0, trig_addr_s} + DEPTH[AW:0] - pre_calc;
+                frz_st        <= 2'd3;
+            end else if (frz_st == 2'd3) begin
+                start_addr_r <= (wrap_tmp >= DEPTH[AW:0]) ?
+                                (wrap_tmp[AW-1:0] - DEPTH[AW-1:0]) :
+                                wrap_tmp[AW-1:0];
+                frozen_r     <= 1'b1;
+                capturing    <= 1'b0;
+                done_r       <= 1'b1;
+                post_run     <= 1'b0;
+                frz_st       <= 2'd0;
+            end else if (capturing && !frozen_r) begin
+                if (wr_en) begin
+                    mem[wr_ptr] <= wr_data;
+                    if (wr_ptr == (DEPTH - 1)) begin
+                        wr_ptr   <= {AW{1'b0}};
+                        wrap_cnt <= wrap_cnt + 32'd1;
+                    end else
+                        wr_ptr <= wr_ptr + 1'b1;
+                    if (!full)
+                        filled <= filled + 1'b1;
                 end
-            end else if (post_run && wr_en) begin
-                if (post_left <= 16'd1) begin
-                    frozen_r      <= 1'b1;
-                    capturing     <= 1'b0;
-                    done_r        <= 1'b1;
-                    post_run      <= 1'b0;
-                    window_words  <= {16'd0, pre_use} + 32'd1 + {16'd0, post_use};
-                    trig_word_off <= {16'd0, pre_use};
-                    start_addr_r  <= wrap_sub(trig_addr, pre_use);
-                end else
-                    post_left <= post_left - 16'd1;
+
+                if (trig_hit && !post_run) begin
+                    trig_addr    <= wr_en ? wr_ptr :
+                                    (wr_ptr == {AW{1'b0}}) ? (DEPTH[AW-1:0] - 1'b1) :
+                                    (wr_ptr - 1'b1);
+                    trig_addr_s  <= wr_en ? wr_ptr :
+                                    (wr_ptr == {AW{1'b0}}) ? (DEPTH[AW-1:0] - 1'b1) :
+                                    (wr_ptr - 1'b1);
+                    trig_index_o <= trig_index;
+                    filled_s     <= filled_n;
+                    pre_clamp_s  <= pre_clamp;
+                    post_use     <= post_clamp;
+                    if (post_clamp == 16'd0) begin
+                        capturing <= 1'b0;
+                        frz_st    <= 2'd1;
+                    end else begin
+                        post_run  <= 1'b1;
+                        post_left <= post_clamp;
+                    end
+                end else if (post_run && wr_en) begin
+                    if (post_left <= 16'd1) begin
+                        capturing <= 1'b0;
+                        post_run  <= 1'b0;
+                        frz_st    <= 2'd1;
+                    end else
+                        post_left <= post_left - 16'd1;
+                end
+            end else if (wr_en && frozen_r) begin
+                ovf_r        <= 1'b1;
+                overflow_cnt <= overflow_cnt + 32'd1;
+                drop_cnt     <= drop_cnt + 32'd1;
             end
-        end else if (wr_en && frozen_r) begin
-            ovf_r        <= 1'b1;
-            overflow_cnt <= overflow_cnt + 32'd1;
-            drop_cnt     <= drop_cnt + 32'd1;
         end
     end
 
-    // Snapshot is stable after freeze; 2FF done then copy into rd_clk.
     (* ASYNC_REG = "TRUE" *) reg [1:0] done_s;
     (* ASYNC_REG = "TRUE" *) reg [1:0] dump_s;
     always @(posedge rd_clk) begin

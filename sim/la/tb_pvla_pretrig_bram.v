@@ -109,7 +109,7 @@ module tb_pvla_pretrig_bram;
         push(32'hA000_0015, 1'b0, 32'd0);
         push(32'hA000_0016, 1'b0, 32'd0);
         push(32'hA000_0017, 1'b0, 32'd0);
-        tick; tick;
+        tick; tick; tick; tick; tick; tick;
         if (!capture_done || !frozen) begin
             $display("FAIL capture did not freeze done=%0d frozen=%0d",
                      capture_done, frozen);
@@ -139,7 +139,7 @@ module tb_pvla_pretrig_bram;
         end
 
         dump_req <= 1'b1;
-        tick; tick; tick; tick;
+        tick; tick; tick; tick; tick; tick;
         got_n = 0;
         for (i = 0; i < 16; i = i + 1) begin
             rd_en <= 1'b1;
