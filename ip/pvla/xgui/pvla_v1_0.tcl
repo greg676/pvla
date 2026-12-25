@@ -20,7 +20,7 @@ proc init_gui { IPINST } {
   ipgui::add_param $IPINST -name "C_SAMPLE_MHZ" -parent $clk
   ipgui::add_param $IPINST -name "C_SAMPLE_DIV" -parent $clk
   ipgui::add_static_text $IPINST -name RateMath -parent $clk \
-    -text {Clocking Wizard from ft_clk (7 outs, enables): clk_out1/2/3 = 100/200/400 MHz for 16/8/4 ch. BUFGMUX tree picks the nibble/byte/halfword clock. usb_Mword/s = C_SAMPLE_MHZ / (32/C_NUM_CH) / C_SAMPLE_DIV. Default div=1 -> 50 Mword/s USB.}
+    -text {Clocking Wizard from ft_clk (7 outs, enables): clk_out1/2/3 = 100/200/400 MHz for 16/8/4 ch. Wizard C_NUM_CH picks the already-buffered MMCM clock (no BUFGMUX cascade). usb_Mword/s = C_SAMPLE_MHZ / (32/C_NUM_CH) / C_SAMPLE_DIV. Default div=1 -> 50 Mword/s USB.}
 
   set phy [ipgui::add_group $IPINST -name {PHY} -parent $page -display_name {PHY and board}]
   ipgui::add_param $IPINST -name "C_PHY" -parent $phy

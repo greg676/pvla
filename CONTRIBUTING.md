@@ -16,6 +16,7 @@ PVLA is an internal FPGA logic-analyzer IP. Keep changes reviewable, SRAM-safe, 
 ```bash
 python3 ip/pvla/scripts/check_pvla_ip.py
 python3 ip/pvla/scripts/tb_pvla_word_packer.py
+iverilog -g2012 -o /tmp/tb_pvla_samp_clk.vvp ip/pvla/scripts/tb_pvla_samp_clk.v ip/pvla/hdl/pvla_samp_clk.v && vvp /tmp/tb_pvla_samp_clk.vvp
 make -C sim/la test
 python3 host/ft601-capture/ft601_capture.py --self-test
 python3 host/ft601-loopback/ft601_loopback.py --self-test

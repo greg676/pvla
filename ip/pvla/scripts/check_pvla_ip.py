@@ -88,6 +88,7 @@ def main() -> int:
         "hdl/pvla_axi_lite.v",
         "hdl/pvla_word_packer.v",
         "hdl/pvla_clk_wiz.v",
+        "hdl/pvla_samp_clk.v",
         "hdl/pvla_internal_src.v",
         "hdl/ft601_sync_fifo.v",
         "hdl/ft601_reset.v",
@@ -157,8 +158,21 @@ def main() -> int:
         err("pvla.v must not instantiate NeoRV32")
     if "pvla_clk_wiz" not in top:
         err("pvla.v must instantiate the Clocking Wizard wrapper (pvla_clk_wiz)")
-    if "BUFGMUX_CTRL" not in top:
-        err("pvla.v must mux 100/200/400 through a BUFGMUX tree")
+    if "pvla_samp_clk" not in top:
+        err("pvla.v must select 100/200/400 through pvla_samp_clk")
+    if re.search(r"\bBUFGMUX(_CTRL)?\b", top_code):
+        err("pvla.v must not cascade BUFGMUX after the clk_wiz BUFGs (Place 30-120)")
+
+    samp = (IP / "hdl" / "pvla_samp_clk.v").read_text()
+    samp_code = "\n".join(
+        ln.split("//", 1)[0] for ln in samp.splitlines() if not ln.lstrip().startswith("//")
+    )
+    if "C_NUM_CH == 4" not in samp or "C_NUM_CH == 16" not in samp:
+        err("pvla_samp_clk.v must pick 400/100 MHz from wizard C_NUM_CH")
+    if "clk400" not in samp or "clk200" not in samp or "clk100" not in samp:
+        err("pvla_samp_clk.v must expose clk100/clk200/clk400")
+    if re.search(r"\bBUFG", samp_code):
+        err("pvla_samp_clk.v must not instantiate BUFG/BUFGMUX (clocks are already buffered)")
 
     packer = (IP / "hdl" / "pvla_word_packer.v").read_text()
     for token in (
@@ -259,7 +273,8 @@ def main() -> int:
         "hdl/ft601_sync_fifo.v",
         "hdl/la_fifo36_fwft.v",
         "hdl/la_pattern_cmp.v",
-        "hdl/pvla_word_packer.v", "hdl/pvla_clk_wiz.v", "hdl/pvla_internal_src.v",
+        "hdl/pvla_word_packer.v", "hdl/pvla_clk_wiz.v", "hdl/pvla_samp_clk.v",
+        "hdl/pvla_internal_src.v",
         "4 ch (8 samples/word)", "IOBUF 245",
         "400 MS/s (4ch)", "200 MS/s (8ch)", "100 MS/s (16ch)",
         "50 Mword/s USB",
@@ -308,6 +323,10 @@ def main() -> int:
         err("packager must include the visible word packer")
     if "pvla_clk_wiz.v" not in pkg:
         err("packager must include the Clocking Wizard wrapper")
+    if "pvla_samp_clk.v" not in pkg:
+        err("packager must include the 7-series sample-clock select")
+    if "BUFGMUX tree" in pkg:
+        err("packager GUI must not advertise a BUFGMUX tree")
     if "create_ip" not in pkg or "clk_wiz" not in pkg:
         err("packager must show create_ip clk_wiz (7 outs, enables)")
     if "C_PAD_MODE" not in pkg:
@@ -409,11 +428,17 @@ def main() -> int:
 
     golden = IP / "scripts" / "tb_pvla_word_packer.py"
     must_exist(golden)
+    samp_tb = IP / "scripts" / "tb_pvla_samp_clk.v"
+    must_exist(samp_tb)
+    if "BUFGMUX tree" in gui:
+        err("xgui must not advertise a BUFGMUX tree")
     if not ERRORS:
         import runpy
         ns = runpy.run_path(str(golden), run_name="pvla_pack_golden")
         if "main" in ns and ns["main"]():
             err("tb_pvla_word_packer.py golden failed")
+        if not run_samp_clk_tb(samp_tb):
+            err("tb_pvla_samp_clk.v clock-select simulation failed")
 
     try:
         import xml.etree.ElementTree as ET
@@ -436,6 +461,35 @@ def main() -> int:
     print("  XDC    : PT_ALPHA / PT_V2 / AU_V2 DATA[0:13] match pin maps")
     dump_catalog_gaps()
     return 0
+
+
+def run_samp_clk_tb(tb: Path) -> bool:
+    """Icarus check: C_NUM_CH 4/8/16 picks 400/200/100 with no BUFGMUX."""
+    import shutil
+    import subprocess
+    import tempfile
+
+    iverilog = shutil.which("iverilog")
+    vvp = shutil.which("vvp")
+    if not iverilog or not vvp:
+        err("iverilog/vvp required for tb_pvla_samp_clk.v")
+        return False
+    rtl = IP / "hdl" / "pvla_samp_clk.v"
+    with tempfile.TemporaryDirectory() as td:
+        out = Path(td) / "tb_pvla_samp_clk.vvp"
+        comp = subprocess.run(
+            [iverilog, "-g2012", "-o", str(out), str(tb), str(rtl)],
+            capture_output=True,
+            text=True,
+        )
+        if comp.returncode != 0:
+            err(f"iverilog tb_pvla_samp_clk failed: {comp.stderr.strip()}")
+            return False
+        sim = subprocess.run([vvp, str(out)], capture_output=True, text=True)
+        if sim.returncode != 0 or "PASS" not in sim.stdout:
+            err(f"tb_pvla_samp_clk failed:\n{sim.stdout}{sim.stderr}")
+            return False
+    return True
 
 
 def dump_catalog_gaps() -> None:

@@ -197,9 +197,10 @@ module pvla_capture #(
     wire                sample_v = int_valid | probe_v;
 
     // ── three packers always live; mux by C_NUM_CH ────────────────
-    // All three share samp_clk (BUFGMUX 400/200/100 for 4/8/16) with the
-    // source and FIFO write. A separate clk200 BUFG vs samp_clk BUFGMUX
-    // was a 2:1 valid CDC — live host bytes skipped 38-3b / D2 stuck.
+    // All three share samp_clk (wizard-selected MMCM BUFG 400/200/100
+    // for 4/8/16) with the source and FIFO write. A separate clk200 BUFG
+    // vs a second sample-clock buffer was a 2:1 valid CDC — live host
+    // bytes skipped 38-3b / D2 stuck.
     (* keep = "true" *) wire unused_mmcm_clk = clk100 | clk200 | clk400;
     (* ASYNC_REG = "TRUE" *) reg [1:0] lock_s;
     always @(posedge samp_clk) lock_s <= {lock_s[0], mmcm_locked};

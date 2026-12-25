@@ -24,7 +24,7 @@ FT601 pads are I/O of the IP so an IP-scoped XDC can bind package pins. They are
 | **8** (default) | 4 | `[7:0]=t+0` … `[31:24]=t+3` |
 | 16 | 2 | `[15:0]=t+0` … `[31:16]=t+1` |
 
-RTL: `hdl/pvla_word_packer.v`. Capture instantiates **u_pack4, u_pack8, and u_pack16** and muxes by `C_NUM_CH`. Clocking Wizard (`hdl/pvla_clk_wiz.v`) from `ft_clk` makes **400 / 200 / 100 MHz**.
+RTL: `hdl/pvla_word_packer.v`. Capture instantiates **u_pack4, u_pack8, and u_pack16** and muxes by `C_NUM_CH`. Clocking Wizard (`hdl/pvla_clk_wiz.v`) from `ft_clk` makes **400 / 200 / 100 MHz**. `hdl/pvla_samp_clk.v` picks the matching BUFG output from wizard `C_NUM_CH` (7-series legal; no BUFGMUX cascade).
 
 PHY, FIFO36, and pattern compare live in `hdl/` so the catalog IP is self-contained.
 

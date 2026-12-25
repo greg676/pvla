@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Catalog IP sample clock is a wizard-constant pick of the MMCM BUFG (4/8/16 ch → 400/200/100 MHz). Removed the `BUFG → BUFGMUX → BUFGMUX` tree that failed Artix-7 Place 30-120.
+
 ## 0.1.0 — 2026-12-24
 
 Standalone PVLA repository extracted from `greg676/vivado_neorv32`.

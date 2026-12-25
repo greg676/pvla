@@ -120,30 +120,18 @@ module pvla #(
         end
     endgenerate
 
-    // Nibble/byte/halfword clock via BUFGMUX tree (16ch=100, 8ch=200, 4ch=400).
-    wire sel_not16 = (C_NUM_CH != 16);
-    wire sel_is4   = (C_NUM_CH == 4);
-    wire clk_lo;
+    // Wizard-constant pick of the already-buffered MMCM clock.
+    // 16 ch = 100 MHz, 8 ch = 200 MHz, 4 ch = 400 MHz. No BUFGMUX cascade
+    // (Artix-7 Place 30-120 on BUFG -> BUFGMUX -> BUFGMUX).
     wire samp_clk_mmcm;
-    generate
-        if (C_PHY == 0) begin : g_clk_tree
-            BUFGMUX_CTRL u_mux_lo (
-                .I0 (clk100),
-                .I1 (clk200),
-                .S  (sel_not16),
-                .O  (clk_lo)
-            );
-            BUFGMUX_CTRL u_mux_hi (
-                .I0 (clk_lo),
-                .I1 (clk400),
-                .S  (sel_is4),
-                .O  (samp_clk_mmcm)
-            );
-        end else begin : g_clk_wire
-            assign samp_clk_mmcm = (C_NUM_CH == 4)  ? clk400 :
-                                   (C_NUM_CH == 16) ? clk100 : clk200;
-        end
-    endgenerate
+    pvla_samp_clk #(
+        .C_NUM_CH (C_NUM_CH)
+    ) u_samp_clk (
+        .clk100   (clk100),
+        .clk200   (clk200),
+        .clk400   (clk400),
+        .samp_clk (samp_clk_mmcm)
+    );
     wire samp_clk = (C_SAMPLE_CLK_SRC != 0) ? sample_clk : samp_clk_mmcm;
     wire cap_rst;
     wire samp_rst;
