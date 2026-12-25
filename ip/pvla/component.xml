@@ -837,7 +837,15 @@
       </spirit:modelParameter>
       <spirit:modelParameter spirit:dataType="integer">
         <spirit:name>C_PRETRIG_SAMPLES</spirit:name>
-        <spirit:value spirit:format="long" spirit:resolve="generated" spirit:id="MODELPARAM_VALUE.C_PRETRIG_SAMPLES">4096</spirit:value>
+        <spirit:value spirit:format="long" spirit:resolve="generated" spirit:id="MODELPARAM_VALUE.C_PRETRIG_SAMPLES">65536</spirit:value>
+      </spirit:modelParameter>
+      <spirit:modelParameter spirit:dataType="integer">
+        <spirit:name>C_PRETRIG_BRAM</spirit:name>
+        <spirit:value spirit:format="long" spirit:resolve="generated" spirit:id="MODELPARAM_VALUE.C_PRETRIG_BRAM">16</spirit:value>
+      </spirit:modelParameter>
+      <spirit:modelParameter spirit:dataType="integer">
+        <spirit:name>C_TRIG_STAGES</spirit:name>
+        <spirit:value spirit:format="long" spirit:resolve="generated" spirit:id="MODELPARAM_VALUE.C_TRIG_STAGES">4</spirit:value>
       </spirit:modelParameter>
       <spirit:modelParameter spirit:dataType="integer">
         <spirit:name>C_DEFAULT_POST</spirit:name>
@@ -940,6 +948,13 @@
       <spirit:enumeration spirit:text="No (user-wired)">0</spirit:enumeration>
       <spirit:enumeration spirit:text="Yes (Br Bank A)">1</spirit:enumeration>
     </spirit:choice>
+    <spirit:choice>
+      <spirit:name>choice_list_stages</spirit:name>
+      <spirit:enumeration spirit:text="1 stage">1</spirit:enumeration>
+      <spirit:enumeration spirit:text="2 stages">2</spirit:enumeration>
+      <spirit:enumeration spirit:text="3 stages">3</spirit:enumeration>
+      <spirit:enumeration spirit:text="4 stages">4</spirit:enumeration>
+    </spirit:choice>
   </spirit:choices>
   <spirit:fileSets>
     <spirit:fileSet>
@@ -958,6 +973,14 @@
       </spirit:file>
       <spirit:file>
         <spirit:name>hdl/la_pattern_cmp.v</spirit:name>
+        <spirit:fileType>verilogSource</spirit:fileType>
+      </spirit:file>
+      <spirit:file>
+        <spirit:name>hdl/pvla_seq_trigger.v</spirit:name>
+        <spirit:fileType>verilogSource</spirit:fileType>
+      </spirit:file>
+      <spirit:file>
+        <spirit:name>hdl/pvla_pretrig_bram.v</spirit:name>
         <spirit:fileType>verilogSource</spirit:fileType>
       </spirit:file>
       <spirit:file>
@@ -1059,7 +1082,7 @@
       </spirit:file>
     </spirit:fileSet>
   </spirit:fileSets>
-  <spirit:description>Internal FPGA logic analyzer (4/8/16 ch packer). Au V2 first. FT601 Lucid WR / 4 KiB bursts; IOBUF 245; 8-bit fabric pattern lock. No DDR3.</spirit:description>
+  <spirit:description>Internal FPGA logic analyzer (4/8/16 ch packer). Au V2 first. FT601 Lucid WR / 4 KiB bursts; IOBUF 245; 4-stage hardware trigger; circular pre-trigger BRAM. No DDR3.</spirit:description>
   <spirit:parameters>
     <spirit:parameter>
       <spirit:name>C_NUM_CH</spirit:name>
@@ -1093,8 +1116,18 @@
     </spirit:parameter>
     <spirit:parameter>
       <spirit:name>C_PRETRIG_SAMPLES</spirit:name>
-      <spirit:displayName>Pre-trigger BRAM depth</spirit:displayName>
-      <spirit:value spirit:format="long" spirit:resolve="user" spirit:id="PARAM_VALUE.C_PRETRIG_SAMPLES">4096</spirit:value>
+      <spirit:displayName>Pre-trigger samples (derived)</spirit:displayName>
+      <spirit:value spirit:format="long" spirit:resolve="generated" spirit:id="PARAM_VALUE.C_PRETRIG_SAMPLES">65536</spirit:value>
+    </spirit:parameter>
+    <spirit:parameter>
+      <spirit:name>C_PRETRIG_BRAM</spirit:name>
+      <spirit:displayName>Pre-trigger BRAM (RAMB36)</spirit:displayName>
+      <spirit:value spirit:format="long" spirit:resolve="user" spirit:id="PARAM_VALUE.C_PRETRIG_BRAM" spirit:minimum="4" spirit:maximum="40">16</spirit:value>
+    </spirit:parameter>
+    <spirit:parameter>
+      <spirit:name>C_TRIG_STAGES</spirit:name>
+      <spirit:displayName>Hardware trigger stages</spirit:displayName>
+      <spirit:value spirit:format="long" spirit:resolve="user" spirit:id="PARAM_VALUE.C_TRIG_STAGES" spirit:choiceRef="choice_list_stages">4</spirit:value>
     </spirit:parameter>
     <spirit:parameter>
       <spirit:name>C_DEFAULT_POST</spirit:name>

@@ -18,7 +18,7 @@ PVLA_SAMP_TB := ../../ip/pvla/scripts/tb_pvla_samp_clk.v
 
 all: test
 
-test: tb_la_pattern.vvp tb_la_wrap_bytes.vvp tb_la_pingpong.vvp tb_la_pingpong_stream.vvp tb_la_pingpong_rate.vvp tb_la_capture_wr.vvp tb_la_capture_data.vvp tb_la_pattern_cmp.vvp tb_la_hard_trig.vvp tb_pvla_pack8_counter.vvp tb_pvla_samp_clk.vvp
+test: tb_la_pattern.vvp tb_la_wrap_bytes.vvp tb_la_pingpong.vvp tb_la_pingpong_stream.vvp tb_la_pingpong_rate.vvp tb_la_capture_wr.vvp tb_la_capture_data.vvp tb_la_pattern_cmp.vvp tb_la_hard_trig.vvp tb_pvla_pack8_counter.vvp tb_pvla_samp_clk.vvp tb_pvla_seq_trigger.vvp tb_pvla_pretrig_bram.vvp tb_pvla_pack4_counter.vvp
 	$(VVP) tb_la_pattern.vvp
 	$(VVP) tb_la_wrap_bytes.vvp
 	$(VVP) tb_la_pingpong.vvp
@@ -30,6 +30,9 @@ test: tb_la_pattern.vvp tb_la_wrap_bytes.vvp tb_la_pingpong.vvp tb_la_pingpong_s
 	$(VVP) tb_la_hard_trig.vvp
 	$(VVP) tb_pvla_pack8_counter.vvp
 	$(VVP) tb_pvla_samp_clk.vvp
+	$(VVP) tb_pvla_seq_trigger.vvp
+	$(VVP) tb_pvla_pretrig_bram.vvp
+	$(VVP) tb_pvla_pack4_counter.vvp
 
 IVFLAGS  := -g2012 -DICARUS
 
@@ -65,6 +68,15 @@ tb_pvla_pack8_counter.vvp: $(PVLA_TB) $(PVLA_SRC) $(PVLA_PK)
 
 tb_pvla_samp_clk.vvp: $(PVLA_SAMP_TB) $(PVLA_SAMP)
 	$(IVERILOG) $(IVFLAGS) -o $@ $(PVLA_SAMP_TB) $(PVLA_SAMP)
+
+tb_pvla_seq_trigger.vvp: tb_pvla_seq_trigger.v $(IPHDL)/pvla_seq_trigger.v
+	$(IVERILOG) $(IVFLAGS) -o $@ tb_pvla_seq_trigger.v $(IPHDL)/pvla_seq_trigger.v
+
+tb_pvla_pretrig_bram.vvp: tb_pvla_pretrig_bram.v $(IPHDL)/pvla_pretrig_bram.v
+	$(IVERILOG) $(IVFLAGS) -o $@ tb_pvla_pretrig_bram.v $(IPHDL)/pvla_pretrig_bram.v
+
+tb_pvla_pack4_counter.vvp: tb_pvla_pack4_counter.v $(PVLA_SRC) $(PVLA_PK)
+	$(IVERILOG) $(IVFLAGS) -o $@ tb_pvla_pack4_counter.v $(PVLA_SRC) $(PVLA_PK)
 
 clean:
 	rm -f *.vvp

@@ -4,7 +4,7 @@ Catalog IP for the internal FPGA logic analyzer.
 
 **VLNV:** `greg676:user:pvla:1.0`
 
-Educational **4 / 8 / 16-channel packer**: N samples fill one 32-bit USB word. First board is Alchitry Au V2 + Ft+ FT601. PHY is the Lucid DATA-before-WR core with **4 KiB write bursts**. Default pads are **IOBUF 245**: after each 4 KiB WR, hold WR, clock host OUT (opcode + pattern + trigger_line_pct), status IN, re-ARM. 8-bit packed-byte lock is in fabric. No DDR3.
+Educational **4 / 8 / 16-channel packer**: N samples fill one 32-bit USB word. First board is Alchitry Au V2 + Ft+ FT601. PHY is the Lucid DATA-before-WR core with **4 KiB write bursts**. Default pads are **IOBUF 245**: host OUT `CFG`/`ARM`/`QUERY`/`ABORT`, circular pre-trigger BRAM dump, status IN, stop-on-capture. Fabric holds a 1–4 stage hardware trigger. No DDR3.
 
 ## Add to a project
 

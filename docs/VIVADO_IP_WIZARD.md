@@ -18,6 +18,10 @@ Do not point the repository at the git root or at `ip/pvla`.
 | `C_SAMPLE_CLK_SRC` | Clocking Wizard | 400/200/100 MHz from `ft_clk`, or external `sample_clk`. Width picks the buffered MMCM clock; no BUFGMUX. |
 | `C_INPUT_PATH` | Internal | Fabric probes or external LVCMOS33 pins |
 | `C_DEFAULT_SOURCE` | Counter | Counter / walking-one / BD `probe_i` |
+| `C_PRETRIG_BRAM` | 16 | Circular pre-trigger RAMB36 count, 4–40 (default 64 KiB) |
+| `C_PRETRIG_SAMPLES` | derived | `C_PRETRIG_BRAM * 1024 * (32/C_NUM_CH)` |
+| `C_TRIG_STAGES` | 4 | Sequential hardware trigger stages, 1–4 |
+| `C_DEFAULT_POST` | 2048 | Default post-trigger samples |
 | `C_PAD_MODE` | IOBUF 245 | Bidirectional 245 pads (needed for host OUT) |
 | `C_PHY` | FT601 | STREAM exposes `m_axis_*` instead of FT601 pads |
 | `C_BOARD` | AU_V2 | Ft+ pinout: AU_V2 / PT_V2 / PT_ALPHA |

@@ -23,39 +23,36 @@ from typing import List, Optional, Sequence, Tuple
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "common"))
 from ft601_usb import open_ft601  # noqa: E402
 
+sys.path.insert(0, os.path.dirname(__file__))
+from pvla_protocol import (  # noqa: E402
+    CMD_ABORT,
+    CMD_ARM,
+    CMD_CFG,
+    CMD_MAGIC,
+    CMD_QUERY,
+    EDGE_BOTH,
+    EDGE_FALL,
+    EDGE_NONE,
+    EDGE_RISE,
+    LEVEL_HIGH,
+    LEVEL_LOW,
+    LEVEL_X,
+    cfg_word_count,
+    pack_cfg,
+    pack_out_cmd,
+    pattern_stage,
+    unpack_cfg_header,
+    unpack_status_words,
+    words_from_bytes,
+)
+
 WORD = 4
 SAMPLE_RATE_HZ = 100_000_000
 DEFAULT_PROBES = ("D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7")
 SRC_COUNTER = 0
 SRC_WALKING = 1
-CMD_MAGIC = 0x50
-CMD_ABORT = 0x00
-CMD_ARM = 0x01
-CMD_QUERY = 0x02
-
-
-def pack_out_cmd(opcode: int, pattern: int, pct: int = 50) -> bytes:
-    """One LE USB word, BE=0xF. opcode 0=ABORT 1=ARM 2=QUERY."""
-    pct_u = max(0, min(100, int(pct)))
-    word = (
-        (int(opcode) & 0xFF)
-        | ((int(pattern) & 0xFF) << 8)
-        | (pct_u << 16)
-        | (CMD_MAGIC << 24)
-    )
-    return word.to_bytes(4, "little")
-
-
 def unpack_status(word: int) -> dict:
-    idx = (word >> 16) & 0xFFFF
-    return {
-        "locked": bool(word & 1),
-        "overflow": bool(word & 2),
-        "dumped": bool(word & 4),
-        "will_arm": bool(word & 8),
-        "pattern": (word >> 8) & 0xFF,
-        "lock_index": None if idx == 0xFFFF else idx,
-    }
+    return unpack_status_words([word])
 
 
 def pack_word(s0: int, s1: int, s2: int, s3: int) -> int:
@@ -103,10 +100,14 @@ def write_sr(
     *,
     rate_hz: int = SAMPLE_RATE_HZ,
     probes: Sequence[str] = DEFAULT_PROBES,
+    trigger_index: Optional[int] = None,
+    trigger_stages: Optional[int] = None,
+    pretrig_samples: Optional[int] = None,
 ) -> str:
     """Write a sigrok v2 session (.sr / srzip) PulseView 0.4.2 opens."""
-    if len(probes) < 1 or len(probes) > 8:
-        raise ValueError("need 1-8 probe names")
+    if len(probes) < 1 or len(probes) > 16:
+        raise ValueError("need 1-16 probe names")
+    unitsize = 1 if len(probes) <= 8 else 2
     lines = [
         "[global]",
         "sigrok version=0.5.2",
@@ -119,7 +120,14 @@ def write_sr(
     ]
     for i, name in enumerate(probes, 1):
         lines.append(f"probe{i}={name}")
-    lines.append("unitsize=1")
+    lines.append(f"unitsize={unitsize}")
+    if trigger_index is not None:
+        lines.append(f"trigger_pos={int(trigger_index)}")
+        lines.append(f"trigger_index={int(trigger_index)}")
+    if trigger_stages is not None:
+        lines.append(f"trigger_stages={int(trigger_stages)}")
+    if pretrig_samples is not None:
+        lines.append(f"pretrig_samples={int(pretrig_samples)}")
     metadata = "\n".join(lines) + "\n"
     parent = os.path.dirname(os.path.abspath(path))
     if parent:
@@ -226,9 +234,99 @@ def self_test() -> int:
                 print(f"self-test: sigrok-cli samplerate missing: {show.stdout}",
                       file=sys.stderr)
                 return 1
-            print("self-test PASS (packer + .sr + sigrok-cli)")
+            extra = _self_test_protocol()
+            if extra:
+                return extra
+            print("self-test PASS (packer + .sr + protocol + sigrok-cli)")
             return 0
-    print("self-test PASS (packer + .sr; sigrok-cli not on PATH)")
+    extra = _self_test_protocol()
+    if extra:
+        return extra
+    print("self-test PASS (packer + .sr + protocol; sigrok-cli not on PATH)")
+    return 0
+
+
+def _self_test_protocol() -> int:
+    abort = pack_out_cmd(CMD_ABORT, 0, 0)
+    query = pack_out_cmd(CMD_QUERY, 0x54, 25)
+    if abort != bytes([CMD_ABORT, 0, 0, CMD_MAGIC]):
+        print(f"self-test: ABORT frame {abort!r}", file=sys.stderr)
+        return 1
+    if query != bytes([CMD_QUERY, 0x54, 25, CMD_MAGIC]):
+        print(f"self-test: QUERY frame {query!r}", file=sys.stderr)
+        return 1
+
+    stages = [
+        {
+            "levels": [LEVEL_HIGH] + [LEVEL_X] * 7,
+            "edges": [EDGE_RISE] + [EDGE_NONE] * 7,
+            "pulse_min": 0,
+            "pulse_max": 0,
+        },
+        {
+            "levels": [LEVEL_X, LEVEL_HIGH] + [LEVEL_X] * 6,
+            "edges": [EDGE_NONE] * 8,
+            "pulse_min": 3,
+            "pulse_max": 8,
+        },
+        {
+            "levels": [LEVEL_X] * 8,
+            "edges": [EDGE_NONE, EDGE_NONE, EDGE_FALL] + [EDGE_NONE] * 5,
+            "pulse_min": 0,
+            "pulse_max": 0,
+        },
+        {
+            "levels": [LEVEL_X] * 3 + [LEVEL_LOW] + [LEVEL_X] * 4,
+            "edges": [EDGE_NONE] * 3 + [EDGE_BOTH] + [EDGE_NONE] * 4,
+            "pulse_min": 2,
+            "pulse_max": 0,
+        },
+    ]
+    blob = pack_cfg(stages, pretrig=16384, posttrig=2048, pct=40)
+    words = words_from_bytes(blob)
+    if len(words) != cfg_word_count(4):
+        print(f"self-test: CFG word count {len(words)}", file=sys.stderr)
+        return 1
+    hdr = unpack_cfg_header(words[0])
+    if hdr["n_stages"] != 4 or hdr["pct"] != 40 or hdr["immediate"]:
+        print(f"self-test: CFG header {hdr}", file=sys.stderr)
+        return 1
+    if words[1] != 16384 or words[2] != 2048:
+        print(f"self-test: CFG depths {words[1:3]}", file=sys.stderr)
+        return 1
+    if (words[3] & 0xFFFF) != 0x0001 or ((words[3] >> 16) & 0xFFFF) != 0x0001:
+        print(f"self-test: stage0 levels {words[3]:08x}", file=sys.stderr)
+        return 1
+    if (words[4] & 0x3) != EDGE_RISE:
+        print(f"self-test: stage0 edge {words[4]:08x}", file=sys.stderr)
+        return 1
+    if (words[8] & 0xFFFF) != 3 or ((words[8] >> 16) & 0xFFFF) != 8:
+        print(f"self-test: stage1 pulse {words[8]:08x}", file=sys.stderr)
+        return 1
+
+    imm = words_from_bytes(pack_cfg([], pretrig=16, posttrig=8, immediate=True))
+    ih = unpack_cfg_header(imm[0])
+    if not ih["immediate"] or ih["n_stages"] != 0 or len(imm) != 3:
+        print(f"self-test: immediate CFG {ih} n={len(imm)}", file=sys.stderr)
+        return 1
+
+    st = unpack_status_words([0x0054_54_05, 7, 3, 80])
+    if (not st["locked"] or not st["dumped"] or st["overflow_cnt"] != 7
+            or st["drop_cnt"] != 3 or st["trigger_index"] != 80):
+        print(f"self-test: multi-word status {st}", file=sys.stderr)
+        return 1
+
+    samples = bytes([i & 0xFF for i in range(64)])
+    with tempfile.TemporaryDirectory() as tmp:
+        sr_path = os.path.join(tmp, "trig.sr")
+        write_sr(sr_path, samples, trigger_index=20, trigger_stages=4,
+                 pretrig_samples=16)
+        with zipfile.ZipFile(sr_path) as zf:
+            meta = zf.read("metadata").decode()
+            if "trigger_pos=20" not in meta or "trigger_stages=4" not in meta:
+                print(f"self-test: .sr trigger metadata {meta!r}", file=sys.stderr)
+                return 1
+    _ = pattern_stage(0x54)
     return 0
 
 
@@ -255,6 +353,20 @@ def try_pulseview(sr_path: str) -> None:
     print(f"pulseview   : {pv} (not launched; open {sr_path})")
 
 
+def _cli_stages(args: argparse.Namespace) -> list:
+    if args.immediate:
+        return []
+    stages = [pattern_stage(args.pattern_byte)]
+    while len(stages) < args.stages:
+        stages.append({
+            "levels": [LEVEL_X] * 16,
+            "edges": [EDGE_NONE] * 16,
+            "pulse_min": 0,
+            "pulse_max": 0,
+        })
+    return stages[: args.stages]
+
+
 def run_hw(args: argparse.Namespace) -> int:
     source = SRC_WALKING if args.pattern == "walking" else SRC_COUNTER
     try:
@@ -274,30 +386,58 @@ def run_hw(args: argparse.Namespace) -> int:
     t0 = time.perf_counter()
 
     try:
-        while bytes_done < args.bytes:
-            this = min(chunk, (args.bytes - bytes_done) // WORD)
-            try:
-                if args.arm:
-                    dev.write(pack_out_cmd(CMD_ARM, args.pattern_byte, args.trig_pct))
-                raw = dev.read(this * WORD)
-                if args.arm:
-                    dev.write(pack_out_cmd(CMD_QUERY, args.pattern_byte, args.trig_pct))
-                    st_raw = dev.read(WORD)
-                    if len(st_raw) == WORD:
-                        last_status = unpack_status(int.from_bytes(st_raw, "little"))
-            except RuntimeError as exc:
-                print(f"error: {exc}", file=sys.stderr)
-                break
-            if len(raw) % WORD != 0:
-                print(f"error: odd read {len(raw)} bytes", file=sys.stderr)
-                break
-            got = bytes_to_words(raw)
-            if len(first_words) < 8:
-                first_words.extend(got[: 8 - len(first_words)])
+        if args.abort:
+            dev.write(pack_out_cmd(CMD_ABORT, args.pattern_byte, args.trig_pct))
+            st_raw = dev.read(4 * WORD)
+            last_status = unpack_status_words(bytes_to_words(st_raw))
+            print(f"status      : {last_status}")
+            return 0
+        if args.query:
+            dev.write(pack_out_cmd(CMD_QUERY, args.pattern_byte, args.trig_pct))
+            st_raw = dev.read(4 * WORD)
+            last_status = unpack_status_words(bytes_to_words(st_raw))
+            print(f"status      : {last_status}")
+            return 0
+        if args.arm:
+            stages = _cli_stages(args)
+            if stages or args.immediate:
+                dev.write(pack_cfg(
+                    stages,
+                    pretrig=args.pretrig,
+                    posttrig=args.posttrig,
+                    pct=args.trig_pct,
+                    immediate=args.immediate,
+                ))
+                st_raw = dev.read(4 * WORD)
+                last_status = unpack_status_words(bytes_to_words(st_raw))
+            dev.write(pack_out_cmd(CMD_ARM, args.pattern_byte, args.trig_pct))
+            window = args.pretrig + 1 + args.posttrig
+            spw = 4
+            dump_bytes = ((window + spw - 1) // spw) * WORD
+            raw = dev.read(dump_bytes)
             payload.extend(raw)
-            bytes_done += len(raw)
-            if len(got) != this:
-                break
+            bytes_done = len(raw)
+            st_raw = dev.read(4 * WORD)
+            if len(st_raw) == 4 * WORD:
+                last_status = unpack_status_words(bytes_to_words(st_raw))
+        else:
+            while bytes_done < args.bytes:
+                this = min(chunk, (args.bytes - bytes_done) // WORD)
+                try:
+                    raw = dev.read(this * WORD)
+                except RuntimeError as exc:
+                    print(f"error: {exc}", file=sys.stderr)
+                    break
+                if len(raw) % WORD != 0:
+                    print(f"error: odd read {len(raw)} bytes", file=sys.stderr)
+                    break
+                got = bytes_to_words(raw)
+                if len(first_words) < 8:
+                    first_words.extend(got[: 8 - len(first_words)])
+                payload.extend(raw)
+                bytes_done += len(raw)
+                if len(got) != this:
+                    break
     finally:
         dev.close()
 
@@ -313,7 +453,7 @@ def run_hw(args: argparse.Namespace) -> int:
             words, source, start_sample=start_sample
         )
 
-    print("mode        : la-capture (ARM/QUERY OUT, 4 KiB dump, status IN)"
+    print("mode        : la-capture (CFG/ARM OUT, window dump, 4-word status IN)"
           if args.arm else "mode        : la-capture (host IN, 4 KiB PHY bursts)")
     if last_status is not None:
         print(f"status      : {last_status}")
@@ -338,12 +478,21 @@ def run_hw(args: argparse.Namespace) -> int:
 
     sr_path = args.sr
     if sr_path:
-        write_sr(sr_path, samples, rate_hz=args.rate)
+        trig_idx = None
+        if last_status is not None:
+            trig_idx = last_status.get("trigger_index")
+        write_sr(
+            sr_path, samples, rate_hz=args.rate,
+            trigger_index=trig_idx,
+            trigger_stages=args.stages if args.arm else None,
+            pretrig_samples=args.pretrig if args.arm else None,
+        )
         print(f"sr          : {sr_path}")
         try_sigrok(sr_path)
         try_pulseview(sr_path)
 
-    if words_bad or bytes_done != args.bytes:
+    expect = bytes_done if args.arm else args.bytes
+    if words_bad or bytes_done != expect or (not args.arm and bytes_done != args.bytes):
         print("FAIL: mismatch or incomplete transfer", file=sys.stderr)
         return 1
     print("PASS")
@@ -369,7 +518,17 @@ def main() -> int:
     p.add_argument("--pattern-byte", type=lambda s: int(s, 0), default=0x54,
                    help="8-bit fabric compare value (default 0x54)")
     p.add_argument("--trig-pct", type=int, default=50,
-                   help="trigger_line_pct 0-100 (stored; host cursor)")
+                   help="trigger_line_pct 0-100 (pre-trigger window percent)")
+    p.add_argument("--pretrig", type=int, default=16384,
+                   help="pre-trigger samples (default 16384)")
+    p.add_argument("--posttrig", type=int, default=2048,
+                   help="post-trigger samples (default 2048)")
+    p.add_argument("--stages", type=int, default=1, choices=(1, 2, 3, 4),
+                   help="sequential hardware trigger stages (1-4)")
+    p.add_argument("--immediate", action="store_true",
+                   help="CFG immediate trigger (first sample after ARM)")
+    p.add_argument("--query", action="store_true", help="OUT QUERY, IN 4 status words")
+    p.add_argument("--abort", action="store_true", help="OUT ABORT, IN 4 status words")
     args = p.parse_args()
     if args.self_test:
         return self_test()

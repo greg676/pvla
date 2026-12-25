@@ -24,6 +24,8 @@ jobs:
           verilator --lint-only -Wall -Wno-fatal --top-module pvla_word_packer ip/pvla/hdl/pvla_word_packer.v
           verilator --lint-only -Wall -Wno-fatal --top-module la_pattern_cmp ip/pvla/hdl/la_pattern_cmp.v
           verilator --lint-only -Wall -Wno-fatal --top-module pvla_internal_src ip/pvla/hdl/pvla_internal_src.v
+          verilator --lint-only -Wall -Wno-fatal --top-module pvla_seq_trigger ip/pvla/hdl/pvla_seq_trigger.v
+          verilator --lint-only -Wall -Wno-fatal --top-module pvla_pretrig_bram ip/pvla/hdl/pvla_pretrig_bram.v
           make -C sim/la test
           sh sim/compile_ip.sh
       - name: Host self-tests
