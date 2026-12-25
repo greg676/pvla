@@ -34,6 +34,8 @@ vivado -mode batch -source examples/pt-alpha-catalog-ip/tcl/build_pt_alpha_catal
 
 The bitstream lands in `examples/pt-alpha-catalog-ip/bitstreams/pvla_pt_alpha_top.bit`.
 
+The build uses global synthesis (`generate_synth_checkpoint false`) so the 36 FT601 `IOBUF` pads are kept, and it fails if the implemented netlist does not contain exactly 36 `IOBUF` cells. FT601 `set_input_delay` / `set_output_delay` live in `constraints/pt_alpha_board.xdc`.
+
 ## SRAM load (after Verilog review)
 
 **SRAM / JTAG only. Never QSPI, never flash.** These helpers refuse a non-`xc7a100t` device and refuse `.mcs` / `--write-flash`.

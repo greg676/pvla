@@ -47,7 +47,9 @@ set_property -dict [list \
 ] [get_ips pvla_0]
 generate_target all [get_ips pvla_0]
 export_ip_user_files -of_objects [get_ips pvla_0] -no_script -sync -force -quiet
-create_ip_run [get_ips pvla_0]
+# Global synthesis. OOC IP runs cannot keep top-level IOBUF tristates
+# (Synth 8-5799) and turn the FT601 DATA/BE pads into output-only OBUFs.
+set_property generate_synth_checkpoint false [get_ips pvla_0]
 
 add_files -norecurse [file join $example_dir rtl pvla_pt_alpha_top.v]
 add_files -fileset constrs_1 [file join $example_dir constraints pt_alpha_board.xdc]
@@ -73,6 +75,16 @@ if {![info exists skip_impl] || !$skip_impl} {
     puts "impl WNS    : $wns ns"
     puts "impl WHS    : $whs ns"
 
+    open_run impl_1
+    set iobuf_cells [get_cells -hier -quiet -filter {REF_NAME == IOBUF}]
+    set n_iobuf [llength $iobuf_cells]
+    puts "IOBUF count : $n_iobuf"
+    if {$n_iobuf != 36} {
+        puts "ERROR: expected 36 FT601 IOBUF cells (32 ft_data + 4 ft_be), found $n_iobuf"
+        puts "ERROR: refusing to copy a bitstream whose FT601 pads are not bidirectional"
+        exit 1
+    }
+
     set bit_src [file join $project_dir ${project_name}.runs impl_1 pvla_pt_alpha_top.bit]
     file mkdir [file join $example_dir bitstreams]
     set bit_dst [file join $example_dir bitstreams pvla_pt_alpha_top.bit]
@@ -80,13 +92,18 @@ if {![info exists skip_impl] || !$skip_impl} {
         file copy -force $bit_src $bit_dst
         puts "bitstream   : $bit_dst"
     } else {
-        puts "WARNING: bitstream not found at $bit_src"
+        puts "ERROR: bitstream not found at $bit_src"
+        exit 1
     }
     if {$wns eq "" || [catch {expr {$wns < 0.0}} wns_fail] || $wns_fail} {
         puts "TIMING NOT MET (WNS=$wns). Inspect the routed timing summary."
-    } else {
-        puts "TIMING MET (WNS=$wns)."
+        exit 1
     }
+    if {$whs eq "" || [catch {expr {$whs < 0.0}} whs_fail] || $whs_fail} {
+        puts "TIMING NOT MET (WHS=$whs). Inspect the routed timing summary."
+        exit 1
+    }
+    puts "TIMING MET (WNS=$wns WHS=$whs)."
 }
 
 puts "SRAM helper (does not program unless you run it after review):"

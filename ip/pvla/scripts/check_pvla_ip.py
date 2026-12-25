@@ -136,16 +136,22 @@ def main() -> int:
     for token in (
         "greg676:user:pvla:1.0", "C_BOARD {0}", "C_NUM_CH {8}",
         "C_SAMPLE_MHZ {200}", "C_PRETRIG_BRAM {16}", "C_TRIG_STAGES {4}",
-        "xc7a100tfgg484-2",
+        "xc7a100tfgg484-2", "generate_synth_checkpoint false",
+        "REF_NAME == IOBUF", "36",
     ):
         if token not in pt_build:
             err(f"PT_ALPHA catalog build missing {token}")
+    if "create_ip_run" in pt_build:
+        err("PT_ALPHA catalog build must not OOC-synthesize pvla_0 (create_ip_run)")
     pt_xdc = (PT / "constraints" / "pt_alpha_board.xdc").read_text()
     for pin in ("P19", "P20", "T21", "R19", "V22", "U21", "T20", "W20"):
         if pin not in pt_xdc:
             err(f"PT_ALPHA board XDC missing LED pin {pin}")
     if "ft_data[0]" not in pt_xdc or "AB13" not in pt_xdc or "ft_clk" not in pt_xdc:
         err("PT_ALPHA board XDC must own top-level FT601 PACKAGE_PIN constraints")
+    for token in ("set_input_delay", "set_output_delay", "7.400", "0.900", "ft_rxf", "ft_txe"):
+        if token not in pt_xdc:
+            err(f"PT_ALPHA board XDC missing top-level FT601 timing token {token}")
     pt_ram = (PT / "tcl" / "program_ram.tcl").read_text()
     if "xc7a100t" not in pt_ram or "program_hw_devices" not in pt_ram:
         err("PT_ALPHA program_ram.tcl must be SRAM-only and require xc7a100t")
@@ -293,7 +299,12 @@ def main() -> int:
 
     timing = (IP / "xdc" / "ftplus_ft601_timing.xdc").read_text()
     if "0.900" not in timing:
-        err("timing XDC must use PR #18 0.90 ns output max delay")
+        err("timing XDC must document the 0.90 ns output max delay")
+    if "get_ports" in timing or "get_clocks" in timing:
+        err("IP timing XDC must not query top-level ft_* ports/clocks")
+    phy_iobuf = (IP / "hdl" / "ft601_sync_fifo.v").read_text()
+    if "IOBUF" not in phy_iobuf:
+        err("ft601_sync_fifo.v must instantiate explicit IOBUF pads")
 
     check_xdc_map(IP / "xdc" / "ftplus_ft601_pt_alpha.xdc", ALPHA_DATA_0_13, PT_COMMON)
     check_xdc_map(IP / "xdc" / "ftplus_ft601_pt_v2.xdc", V2_DATA_0_13, PT_COMMON)

@@ -94,6 +94,13 @@ set_clock_groups -asynchronous \
     -group [get_clocks -include_generated_clocks clk_100mhz] \
     -group [get_clocks -include_generated_clocks ft_clk]
 
+# FT601 I/O timing at top-level. Same numbers as the catalog timing map:
+# DS_FT600Q-FT601Q AC + ~0.4 ns Ft+ connector; 0.900 ns output budget.
+set_input_delay  -clock [get_clocks ft_clk] -max 7.400 [get_ports {ft_data[*] ft_be[*] ft_rxf ft_txe}]
+set_input_delay  -clock [get_clocks ft_clk] -min 0.600 [get_ports {ft_data[*] ft_be[*] ft_rxf ft_txe}]
+set_output_delay -clock [get_clocks ft_clk] -max 0.900 [get_ports {ft_oe ft_rd ft_wr ft_data[*] ft_be[*]}]
+set_output_delay -clock [get_clocks ft_clk] -min -0.100 [get_ports {ft_oe ft_rd ft_wr ft_data[*] ft_be[*]}]
+
 set_false_path -from [get_ports rst_n]
 set_false_path -to [get_ports ft_reset]
 set_false_path -to [get_ports ft_wakeup]

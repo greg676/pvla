@@ -13,6 +13,7 @@
 - Pack4 reset is registered for the 400 MHz / 2.5 ns sample domain.
 - `ftplus_ft601_impl.xdc` uses plain `-quiet` `set_property` statements (no `foreach`).
 - `examples/pt-alpha-catalog-ip/` batch-builds the catalog IP on `xc7a100tfgg484-2` with the shared Pt V2 LED map: 5.00 Hz LED0, lock/armed/triggered, version `1`. SRAM-only program helpers.
+- PT_ALPHA catalog builds use global synthesis so the 36 FT601 `IOBUF` pads survive, and apply FT601 I/O delays in the top-level board XDC.
 
 ## 0.1.0 — 2026-12-24
 
