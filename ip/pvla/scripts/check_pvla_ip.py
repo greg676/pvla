@@ -88,11 +88,14 @@ def main() -> int:
         "hdl/pvla_axi_lite.v",
         "hdl/pvla_word_packer.v",
         "hdl/pvla_clk_wiz.v",
+        "hdl/pvla_samp_clk.v",
         "hdl/pvla_internal_src.v",
         "hdl/ft601_sync_fifo.v",
         "hdl/ft601_reset.v",
         "hdl/la_fifo36_fwft.v",
         "hdl/la_pattern_cmp.v",
+        "hdl/pvla_seq_trigger.v",
+        "hdl/pvla_pretrig_bram.v",
     ]
     xdc = [
         "xdc/ftplus_ft601_pt_alpha.xdc",
@@ -116,6 +119,48 @@ def main() -> int:
         must_exist(IP / rel)
 
     must_exist(AU / "tcl" / "pvla_bd_example.tcl")
+    PT = REPO / "examples" / "pt-alpha-catalog-ip"
+    must_exist(PT / "rtl" / "pvla_pt_alpha_top.v")
+    must_exist(PT / "tcl" / "build_pt_alpha_catalog.tcl")
+    must_exist(PT / "tcl" / "program_ram.tcl")
+    must_exist(PT / "scripts" / "program_sram.sh")
+    must_exist(PT / "constraints" / "pt_alpha_board.xdc")
+    pt_top = (PT / "rtl" / "pvla_pt_alpha_top.v").read_text()
+    if "pvla_0" not in pt_top:
+        err("PT_ALPHA example must instantiate catalog IP pvla_0")
+    if "HB_HALF_CYCLES" not in pt_top or "10_000_000" not in pt_top:
+        err("PT_ALPHA example LED0 must be a 5.00 Hz heartbeat")
+    if "PVLA_BUILD_VERSION" not in pt_top or "4'b0001" not in pt_top:
+        err("PT_ALPHA example LED[7:4] must be build version 1")
+    pt_build = (PT / "tcl" / "build_pt_alpha_catalog.tcl").read_text()
+    for token in (
+        "greg676:user:pvla:1.0", "C_BOARD {0}", "C_NUM_CH {8}",
+        "C_SAMPLE_MHZ {200}", "C_PRETRIG_BRAM {16}", "C_TRIG_STAGES {4}",
+        "xc7a100tfgg484-2", "generate_synth_checkpoint false",
+        "get_files pvla_0.xci",
+        "REF_NAME == IOBUF", "36",
+    ):
+        if token not in pt_build:
+            err(f"PT_ALPHA catalog build missing {token}")
+    if "create_ip_run" in pt_build:
+        err("PT_ALPHA catalog build must not OOC-synthesize pvla_0 (create_ip_run)")
+    pt_xdc = (PT / "constraints" / "pt_alpha_board.xdc").read_text()
+    for pin in ("P19", "P20", "T21", "R19", "V22", "U21", "T20", "W20"):
+        if pin not in pt_xdc:
+            err(f"PT_ALPHA board XDC missing LED pin {pin}")
+    if "ft_data[0]" not in pt_xdc or "AB13" not in pt_xdc or "ft_clk" not in pt_xdc:
+        err("PT_ALPHA board XDC must own top-level FT601 PACKAGE_PIN constraints")
+    for token in ("set_input_delay", "set_output_delay", "7.400", "0.900", "ft_rxf", "ft_txe"):
+        if token not in pt_xdc:
+            err(f"PT_ALPHA board XDC missing top-level FT601 timing token {token}")
+    pt_ram = (PT / "tcl" / "program_ram.tcl").read_text()
+    if "xc7a100t" not in pt_ram or "program_hw_devices" not in pt_ram:
+        err("PT_ALPHA program_ram.tcl must be SRAM-only and require xc7a100t")
+    pt_sh = (PT / "scripts" / "program_sram.sh").read_text()
+    if "--write-sram" not in pt_sh or "--write-flash" not in pt_sh:
+        err("program_sram.sh must use --write-sram and refuse --write-flash")
+    if "xc7a100t" not in pt_sh:
+        err("program_sram.sh must refuse a non-xc7a100t device")
     must_exist(AU / "rtl" / "la" / "la_capture_core.v")
     board_dir = BOARD / "1.0"
     must_exist(board_dir / "board.xml")
@@ -135,7 +180,8 @@ def main() -> int:
     top = (IP / "hdl" / "pvla.v").read_text()
     for param in (
         "C_NUM_CH", "C_SAMPLE_MHZ", "C_SAMPLE_DIV", "C_SAMPLE_CLK_SRC",
-        "C_INPUT_PATH", "C_PAD_MODE", "C_PRETRIG_SAMPLES", "C_PHY",
+        "C_INPUT_PATH", "C_PAD_MODE", "C_PRETRIG_SAMPLES", "C_PRETRIG_BRAM",
+        "C_TRIG_STAGES", "C_PHY",
         "C_BOARD", "C_HAS_AXI", "C_INCLUDE_BR_XDC",
     ):
         if f"parameter integer {param}" not in top:
@@ -157,8 +203,21 @@ def main() -> int:
         err("pvla.v must not instantiate NeoRV32")
     if "pvla_clk_wiz" not in top:
         err("pvla.v must instantiate the Clocking Wizard wrapper (pvla_clk_wiz)")
-    if "BUFGMUX_CTRL" not in top:
-        err("pvla.v must mux 100/200/400 through a BUFGMUX tree")
+    if "pvla_samp_clk" not in top:
+        err("pvla.v must select 100/200/400 through pvla_samp_clk")
+    if re.search(r"\bBUFGMUX(_CTRL)?\b", top_code):
+        err("pvla.v must not cascade BUFGMUX after the clk_wiz BUFGs (Place 30-120)")
+
+    samp = (IP / "hdl" / "pvla_samp_clk.v").read_text()
+    samp_code = "\n".join(
+        ln.split("//", 1)[0] for ln in samp.splitlines() if not ln.lstrip().startswith("//")
+    )
+    if "C_NUM_CH == 4" not in samp or "C_NUM_CH == 16" not in samp:
+        err("pvla_samp_clk.v must pick 400/100 MHz from wizard C_NUM_CH")
+    if "clk400" not in samp or "clk200" not in samp or "clk100" not in samp:
+        err("pvla_samp_clk.v must expose clk100/clk200/clk400")
+    if re.search(r"\bBUFG", samp_code):
+        err("pvla_samp_clk.v must not instantiate BUFG/BUFGMUX (clocks are already buffered)")
 
     packer = (IP / "hdl" / "pvla_word_packer.v").read_text()
     for token in (
@@ -193,18 +252,20 @@ def main() -> int:
         err("pvla_capture.v must pass C_PAD_MODE as PHY ALWAYS_DRIVE")
     if "la_pattern_cmp" not in cap:
         err("pvla_capture.v must instantiate 8-bit packed-byte compare")
+    if "pvla_seq_trigger" not in cap:
+        err("pvla_capture.v must instantiate the sequential hardware trigger")
+    if "pvla_pretrig_bram" not in cap:
+        err("pvla_capture.v must instantiate the circular pre-trigger BRAM")
     if "rx_ready (rx_ready_r)" not in cap and ".rx_ready (rx_ready_r)" not in cap:
         err("pvla_capture.v must clock host OUT (rx_ready from control FSM)")
     if "8'h50" not in cap:
         err("pvla_capture.v missing OUT packet magic 0x50")
+    if "OP_CFG" not in cap:
+        err("pvla_capture.v must accept host OUT CFG")
     if "ST_STATUS" not in cap:
         err("pvla_capture.v must send status IN after host OUT")
     if "TX_BURST_WORDS" not in cap:
         err("pvla_capture.v must set TX_BURST_WORDS (4 KiB bursts)")
-    if "la_fifo36_fwft" not in cap:
-        err("pvla_capture.v must dump through FIFO36 FWFT")
-    if "occ_ge_1024" not in cap:
-        err("pvla_capture.v must start dump at queued >= 1024")
     if "bank_ready" in cap:
         err("pvla_capture.v must not use filled[rd_bank]/bank_ready dump start")
     cap_code = "\n".join(
@@ -239,7 +300,12 @@ def main() -> int:
 
     timing = (IP / "xdc" / "ftplus_ft601_timing.xdc").read_text()
     if "0.900" not in timing:
-        err("timing XDC must use PR #18 0.90 ns output max delay")
+        err("timing XDC must document the 0.90 ns output max delay")
+    if "get_ports" in timing or "get_clocks" in timing:
+        err("IP timing XDC must not query top-level ft_* ports/clocks")
+    phy_iobuf = (IP / "hdl" / "ft601_sync_fifo.v").read_text()
+    if "IOBUF" not in phy_iobuf:
+        err("ft601_sync_fifo.v must instantiate explicit IOBUF pads")
 
     check_xdc_map(IP / "xdc" / "ftplus_ft601_pt_alpha.xdc", ALPHA_DATA_0_13, PT_COMMON)
     check_xdc_map(IP / "xdc" / "ftplus_ft601_pt_v2.xdc", V2_DATA_0_13, PT_COMMON)
@@ -253,26 +319,40 @@ def main() -> int:
     for token in (
         "greg676", "pvla", "C_NUM_CH", "C_INPUT_PATH", "C_PAD_MODE",
         "C_SAMPLE_DIV", "C_SAMPLE_CLK_SRC", "probe_i",
-        "ftplus_ft601_pt_alpha.xdc", "ftplus_ft601_pt_v2.xdc",
-        "ftplus_ft601_au_v2.xdc",
-        "xgui/pvla_v1_0.tcl", "SCOPED_TO_REF",
+        "ftplus_ft601_timing.xdc", "ftplus_ft601_impl.xdc",
+        "xgui/pvla_v1_0.tcl", "xilinx:enablement",
+        "mmcm_locked_o",
         "hdl/ft601_sync_fifo.v",
         "hdl/la_fifo36_fwft.v",
         "hdl/la_pattern_cmp.v",
-        "hdl/pvla_word_packer.v", "hdl/pvla_clk_wiz.v", "hdl/pvla_internal_src.v",
+        "hdl/pvla_seq_trigger.v",
+        "hdl/pvla_pretrig_bram.v",
+        "hdl/pvla_word_packer.v", "hdl/pvla_clk_wiz.v", "hdl/pvla_samp_clk.v",
+        "hdl/pvla_internal_src.v",
+        "C_PRETRIG_BRAM", "C_TRIG_STAGES",
         "4 ch (8 samples/word)", "IOBUF 245",
         "400 MS/s (4ch)", "200 MS/s (8ch)", "100 MS/s (16ch)",
         "50 Mword/s USB",
         "BUSIF_ENABLEMENT.s_axi_aclk", "BUSIF_ENABLEMENT.s_axi_aresetn",
         "PORT_ENABLEMENT.s_axi_aclk", "PORT_ENABLEMENT.sample_clk",
         "PORT_ENABLEMENT.sample_rst_n", "xilinx_blockdiagram",
-        "au_v2_sysclk.xdc", "pt_v2_sysclk.xdc",
         "BUSIFPARAM_VALUE.CLK.FREQ_HZ",
     ):
         if token not in xml:
             err(f"component.xml missing {token!r}")
     if "xilinx:fileInfo" in xml:
         err("component.xml must not use nested xilinx:fileInfo (IP_Flow 19-395)")
+    if "spirit:isPresent" in xml:
+        err("component.xml must not use spirit:isPresent inside spirit:file (IP_Flow 19-395)")
+    if "scopedToRef" in xml:
+        err("component.xml must not scope PACKAGE_PIN XDCs to the IP instance")
+    for banned in (
+        "ftplus_ft601_pt_alpha.xdc", "ftplus_ft601_pt_v2.xdc",
+        "ftplus_ft601_au_v2.xdc", "au_v2_sysclk.xdc", "pt_v2_sysclk.xdc",
+        "br_bank_a_8ch.xdc",
+    ):
+        if banned in xml:
+            err(f"component.xml must not package board pin XDC {banned}")
     if "platforms/alchitry-" in xml:
         err("component.xml must not reference platform RTL paths")
     if "BUSIF_ENABLEMENT.s_axi_aclk" in xml and "C_HAS_AXI" not in xml.split("BUSIF_ENABLEMENT.s_axi_aclk")[1][:400]:
@@ -285,11 +365,37 @@ def main() -> int:
         err("component.xml default C_HAS_AXI must stay 0")
     if "BOARD.ASSOCIATED_PARAM" in xml:
         err("component.xml must not set BOARD.ASSOCIATED_PARAM")
+    check_xdc_enablement(xml)
+
+    phy_code = "\n".join(
+        ln.split("//", 1)[0] for ln in phy.splitlines() if not ln.lstrip().startswith("//")
+    )
+    if re.search(r"can_wr\s*=.*ft_txe", phy_code):
+        err("ft601_sync_fifo.v must gate can_wr from registered txe_r, not live ft_txe")
+    if "txe_r == 1'b0" not in phy and "(txe_r == 1'b0)" not in phy:
+        err("ft601_sync_fifo.v must use registered txe_r for write enable")
+
+    packer_code = "\n".join(
+        ln.split("//", 1)[0] for ln in packer.splitlines() if not ln.lstrip().startswith("//")
+    )
+    if re.search(r"if\s*\(\s*rst\s*\|\|\s*!arm\s*\)", packer_code):
+        err("pvla_word_packer.v must not combo-reset on rst||!arm (400 MHz pack4 path)")
+    if "rst_r" not in packer:
+        err("pvla_word_packer.v must register reset for the 400 MHz pack4 path")
+
+    impl = (IP / "xdc" / "ftplus_ft601_impl.xdc").read_text()
+    if "foreach" in impl:
+        err("ftplus_ft601_impl.xdc must not use foreach (Designutils 20-1307)")
+    if "-quiet" not in impl:
+        err("ftplus_ft601_impl.xdc must -quiet empty get_cells lists (Common 17-55)")
+    if "be_i_r_reg" not in impl or "be_o_r_reg" not in impl:
+        err("ftplus_ft601_impl.xdc must still name BE IOB registers")
 
     gui = (IP / "xgui" / "pvla_v1_0.tcl").read_text()
     for token in (
         "C_NUM_CH", "C_PHY", "C_BOARD", "C_INPUT_PATH", "C_PAD_MODE",
-        "C_SAMPLE_DIV", "C_SAMPLE_CLK_SRC", "init_gui", "usb_Mword",
+        "C_SAMPLE_DIV", "C_SAMPLE_CLK_SRC", "C_PRETRIG_BRAM", "C_TRIG_STAGES",
+        "init_gui", "usb_Mword",
         "400/200/100", "50 Mword/s", "Clocking Wizard",
     ):
         if token not in gui:
@@ -298,8 +404,13 @@ def main() -> int:
     pkg = (IP / "pvla_vivado_ip.tcl").read_text()
     if "ipx::package_project" not in pkg:
         err("packager must call ipx::package_project")
-    if "scoped_to_ref" not in pkg:
-        err("packager must SCOPED_TO_REF XDCs")
+    if "ftplus_ft601_timing.xdc" not in pkg or "ftplus_ft601_impl.xdc" not in pkg:
+        err("packager must include FT601 timing and impl XDCs")
+    if "pvla_add_xdc xdc/ftplus_ft601_pt_alpha.xdc" in pkg:
+        err("packager must not auto-include board PACKAGE_PIN XDCs")
+    if "stamp_xdc_enablement.py" not in pkg:
+        err("packager must re-stamp component.xml XDC files after save_core")
+    must_exist(IP / "scripts" / "stamp_xdc_enablement.py")
     if "hdl/ft601_sync_fifo.v" not in pkg:
         err("packager must include in-tree FT601 PHY RTL")
     if "AU_V2" not in pkg:
@@ -308,6 +419,10 @@ def main() -> int:
         err("packager must include the visible word packer")
     if "pvla_clk_wiz.v" not in pkg:
         err("packager must include the Clocking Wizard wrapper")
+    if "pvla_samp_clk.v" not in pkg:
+        err("packager must include the 7-series sample-clock select")
+    if "BUFGMUX tree" in pkg:
+        err("packager GUI must not advertise a BUFGMUX tree")
     if "create_ip" not in pkg or "clk_wiz" not in pkg:
         err("packager must show create_ip clk_wiz (7 outs, enables)")
     if "C_PAD_MODE" not in pkg:
@@ -327,6 +442,12 @@ def main() -> int:
         err("packager must gate sample_rst_n on C_PHY / C_SAMPLE_CLK_SRC")
     if "la_pattern_cmp.v" not in pkg:
         err("packager must include la_pattern_cmp.v")
+    if "pvla_seq_trigger.v" not in pkg:
+        err("packager must include pvla_seq_trigger.v")
+    if "pvla_pretrig_bram.v" not in pkg:
+        err("packager must include pvla_pretrig_bram.v")
+    if "C_PRETRIG_BRAM" not in pkg or "C_TRIG_STAGES" not in pkg:
+        err("packager GUI must offer C_PRETRIG_BRAM and C_TRIG_STAGES")
 
     bd = (IP / "bd" / "bd.tcl").read_text()
     for token in (
@@ -409,11 +530,17 @@ def main() -> int:
 
     golden = IP / "scripts" / "tb_pvla_word_packer.py"
     must_exist(golden)
+    samp_tb = IP / "scripts" / "tb_pvla_samp_clk.v"
+    must_exist(samp_tb)
+    if "BUFGMUX tree" in gui:
+        err("xgui must not advertise a BUFGMUX tree")
     if not ERRORS:
         import runpy
         ns = runpy.run_path(str(golden), run_name="pvla_pack_golden")
         if "main" in ns and ns["main"]():
             err("tb_pvla_word_packer.py golden failed")
+        if not run_samp_clk_tb(samp_tb):
+            err("tb_pvla_samp_clk.v clock-select simulation failed")
 
     try:
         import xml.etree.ElementTree as ET
@@ -436,6 +563,75 @@ def main() -> int:
     print("  XDC    : PT_ALPHA / PT_V2 / AU_V2 DATA[0:13] match pin maps")
     dump_catalog_gaps()
     return 0
+
+
+BOARD_XDC_ENABLEMENT = {
+    "xdc/ftplus_ft601_pt_alpha.xdc": ("C_BOARD", "$C_BOARD == 0"),
+    "xdc/ftplus_ft601_pt_v2.xdc": ("C_BOARD", "$C_BOARD == 1"),
+    "xdc/ftplus_ft601_au_v2.xdc": ("C_BOARD", "$C_BOARD == 2"),
+    "xdc/au_v2_sysclk.xdc": ("C_BOARD", "$C_BOARD == 2"),
+    "xdc/pt_v2_sysclk.xdc": ("C_BOARD", "$C_BOARD == 0"),
+    "xdc/br_bank_a_8ch.xdc": ("C_INCLUDE_BR_XDC", "C_INCLUDE_BR_XDC"),
+}
+
+
+def check_xdc_enablement(xml: str) -> None:
+    """IP filesets may only carry timing/impl XDCs, never board pin maps."""
+    files = list(
+        re.finditer(
+            r"<spirit:file>\s*<spirit:name>(xdc/[^<]+)</spirit:name>(.*?)</spirit:file>",
+            xml,
+            re.S,
+        )
+    )
+    if not files:
+        err("component.xml has no XDC file entries")
+        return
+    allowed = {"xdc/ftplus_ft601_timing.xdc", "xdc/ftplus_ft601_impl.xdc"}
+    seen: dict[str, int] = {}
+    for m in files:
+        name, body = m.group(1), m.group(2)
+        seen[name] = seen.get(name, 0) + 1
+        if name not in allowed:
+            err(f"component.xml must not package {name}")
+        if "xilinx:enablement" not in body:
+            err(f"component.xml {name} missing xilinx:enablement")
+        if "spirit:isPresent" in body:
+            err(f"component.xml {name} must not use spirit:isPresent")
+        if "scopedToRef" in body:
+            err(f"component.xml {name} must not set scopedToRef")
+    for name in allowed:
+        if name not in seen:
+            err(f"component.xml missing {name}")
+
+
+def run_samp_clk_tb(tb: Path) -> bool:
+    """Icarus check: C_NUM_CH 4/8/16 picks 400/200/100 with no BUFGMUX."""
+    import shutil
+    import subprocess
+    import tempfile
+
+    iverilog = shutil.which("iverilog")
+    vvp = shutil.which("vvp")
+    if not iverilog or not vvp:
+        err("iverilog/vvp required for tb_pvla_samp_clk.v")
+        return False
+    rtl = IP / "hdl" / "pvla_samp_clk.v"
+    with tempfile.TemporaryDirectory() as td:
+        out = Path(td) / "tb_pvla_samp_clk.vvp"
+        comp = subprocess.run(
+            [iverilog, "-g2012", "-o", str(out), str(tb), str(rtl)],
+            capture_output=True,
+            text=True,
+        )
+        if comp.returncode != 0:
+            err(f"iverilog tb_pvla_samp_clk failed: {comp.stderr.strip()}")
+            return False
+        sim = subprocess.run([vvp, str(out)], capture_output=True, text=True)
+        if sim.returncode != 0 or "PASS" not in sim.stdout:
+            err(f"tb_pvla_samp_clk failed:\n{sim.stdout}{sim.stderr}")
+            return False
+    return True
 
 
 def dump_catalog_gaps() -> None:

@@ -35,22 +35,24 @@ probe_i[C_NUM_CH-1:0]
 | 8 | 4 | 200 MHz |
 | 16 | 2 | 100 MHz |
 
-All three packers are instantiated; the width mux selects one. Sample clocks come from an MMCM wrapper (`pvla_clk_wiz`) fed by `ft_clk`. FT601 DATA stays at 100 MHz.
+All three packers are instantiated; the width mux selects one. Sample clocks come from an MMCM wrapper (`pvla_clk_wiz`) fed by `ft_clk`. The wizard `C_NUM_CH` picks the already-buffered 400/200/100 MHz MMCM output (`pvla_samp_clk`). That keeps the Artix-7 clock tree at MMCM → BUFG and avoids the `BUFG → BUFGMUX → BUFGMUX` cascade that fails Place 30-120. FT601 DATA stays at 100 MHz.
 
 ## Trigger and stop
 
-PR #42 adds a one-shot 8-bit packed-byte compare in fabric (`la_pattern_cmp`). Host OUT is one USB word:
+Fabric runs a 1–4 stage sequential hardware trigger (`pvla_seq_trigger`): per-stage levels (high/low/don't-care), edges (rising/falling/both), and pulse-width min/max in sample clocks. Immediate and single-stage ARM stay available. Protocol-decoder triggers (I2C/SPI/UART/Parallel) stay on the host.
 
-| Bits | Field |
-|---|---|
-| `[7:0]` | opcode `0x00` ABORT · `0x01` ARM · `0x02` QUERY |
-| `[15:8]` | 8-bit pattern |
-| `[23:16]` | trigger line percent 0–100 |
-| `[31:24]` | magic `0x50` |
+Packed samples land in a circular pre-trigger BRAM (`pvla_pretrig_bram`, `C_PRETRIG_BRAM` 4–40 RAMB36, default 16 → 64 KiB). After the trigger plus the post-trigger count, capture freezes and dumps that window over FT601 in 4 KiB PHY bursts, then returns status. Dump start waits on freeze, not independent-bank flags.
 
-After ARM the FPGA fills, dumps one 4 KiB burst, holds WR, then returns a status word (locked, overflow, dumped, lock index). Protocol-decoder triggers (I2C/SPI/UART/Parallel) stay on the host.
+Host OUT (magic `0x50`):
 
-This is **not** yet a multi-stage Logic-analyzer trigger with a ≥16k pre-trigger window. Those items are on the roadmap.
+| Opcode | Words | Role |
+|---|---|---|
+| `0x00` ABORT | 1 | Stop, status IN |
+| `0x01` ARM | 1 | Arm; legacy 8-bit level if no CFG |
+| `0x02` QUERY | 1 | Status IN |
+| `0x03` CFG | 3 + 3×stages | Stages, pre/post depth, trigger-line percent |
+
+Status IN is four words: compat flags + lock index, overflow count, drop count, trigger sample index.
 
 ## Two RTL tops
 
@@ -58,6 +60,7 @@ This is **not** yet a multi-stage Logic-analyzer trigger with a ≥16k pre-trigg
 |---|---|
 | `ip/pvla/hdl/pvla.v` | Catalog IP / wizard product |
 | `examples/alchitry-au-v2/rtl/la/la_capture_top.v` | Bench capture bitstream used for SRAM bring-up |
+| `examples/pt-alpha-catalog-ip/rtl/pvla_pt_alpha_top.v` | PT_ALPHA wrapper around catalog IP `greg676:user:pvla:1.0` |
 
 The live PulseView stream on the bench came from the example capture top. The catalog IP is the product drop-in; BD GUI → USB samples still needs a Vivado + hardware smoke test.
 

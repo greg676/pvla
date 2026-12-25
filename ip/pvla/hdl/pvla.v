@@ -18,7 +18,9 @@ module pvla #(
     parameter integer C_SAMPLE_CLK_SRC  = 0,
     parameter integer C_INPUT_PATH      = 0,
     parameter integer C_PAD_MODE        = 0,
-    parameter integer C_PRETRIG_SAMPLES = 4096,
+    parameter integer C_PRETRIG_SAMPLES = 65536,
+    parameter integer C_PRETRIG_BRAM    = 16,
+    parameter integer C_TRIG_STAGES     = 4,
     parameter integer C_DEFAULT_POST    = 2048,
     parameter integer C_PHY             = 0,
     parameter integer C_BOARD           = 2,
@@ -37,6 +39,7 @@ module pvla #(
     input  wire [C_NUM_CH-1:0]         probe_i,
 
     output wire [7:0]                  status_o,
+    output wire                        mmcm_locked_o,
 
     input  wire                        ft_clk,
     inout  wire [31:0]                 ft_data,
@@ -120,30 +123,18 @@ module pvla #(
         end
     endgenerate
 
-    // Nibble/byte/halfword clock via BUFGMUX tree (16ch=100, 8ch=200, 4ch=400).
-    wire sel_not16 = (C_NUM_CH != 16);
-    wire sel_is4   = (C_NUM_CH == 4);
-    wire clk_lo;
+    // Wizard-constant pick of the already-buffered MMCM clock.
+    // 16 ch = 100 MHz, 8 ch = 200 MHz, 4 ch = 400 MHz. No BUFGMUX cascade
+    // (Artix-7 Place 30-120 on BUFG -> BUFGMUX -> BUFGMUX).
     wire samp_clk_mmcm;
-    generate
-        if (C_PHY == 0) begin : g_clk_tree
-            BUFGMUX_CTRL u_mux_lo (
-                .I0 (clk100),
-                .I1 (clk200),
-                .S  (sel_not16),
-                .O  (clk_lo)
-            );
-            BUFGMUX_CTRL u_mux_hi (
-                .I0 (clk_lo),
-                .I1 (clk400),
-                .S  (sel_is4),
-                .O  (samp_clk_mmcm)
-            );
-        end else begin : g_clk_wire
-            assign samp_clk_mmcm = (C_NUM_CH == 4)  ? clk400 :
-                                   (C_NUM_CH == 16) ? clk100 : clk200;
-        end
-    endgenerate
+    pvla_samp_clk #(
+        .C_NUM_CH (C_NUM_CH)
+    ) u_samp_clk (
+        .clk100   (clk100),
+        .clk200   (clk200),
+        .clk400   (clk400),
+        .samp_clk (samp_clk_mmcm)
+    );
     wire samp_clk = (C_SAMPLE_CLK_SRC != 0) ? sample_clk : samp_clk_mmcm;
     wire cap_rst;
     wire samp_rst;
@@ -172,8 +163,18 @@ module pvla #(
         end
     endgenerate
 
-    assign samp_rst = (C_SAMPLE_CLK_SRC != 0) ? ~sample_rst_n
-                                             : (cap_rst | ~mmcm_locked);
+    wire samp_rst_async = (C_SAMPLE_CLK_SRC != 0) ? ~sample_rst_n
+                                                 : (cap_rst | ~mmcm_locked);
+    // Sample-domain reset synchronizer. Combo cap_rst|~mmcm_locked into
+    // the 400 MHz packer was the pack4 word-register reset path.
+    (* ASYNC_REG = "TRUE" *) reg [1:0] samp_rst_s;
+    always @(posedge samp_clk or posedge samp_rst_async) begin
+        if (samp_rst_async)
+            samp_rst_s <= 2'b11;
+        else
+            samp_rst_s <= {samp_rst_s[0], 1'b0};
+    end
+    assign samp_rst = samp_rst_s[1];
 
     wire        cmd_valid;
     wire [31:0] cmd_data;
@@ -248,6 +249,8 @@ module pvla #(
         .C_INPUT_PATH      (C_INPUT_PATH),
         .C_PAD_MODE        (C_PAD_MODE),
         .C_PRETRIG_SAMPLES (C_PRETRIG_SAMPLES),
+        .C_PRETRIG_BRAM    (C_PRETRIG_BRAM),
+        .C_TRIG_STAGES     (C_TRIG_STAGES),
         .C_DEFAULT_POST    (C_DEFAULT_POST),
         .C_DEFAULT_SOURCE  (C_DEFAULT_SOURCE[1:0])
     ) u_cap (
@@ -295,5 +298,6 @@ module pvla #(
     assign status_o[5] = (source_sel == 2'd2);
     assign status_o[6] = tx_active;
     assign status_o[7] = fifo_empty;
+    assign mmcm_locked_o = mmcm_locked;
 
 endmodule

@@ -326,6 +326,22 @@
         </spirit:fileSetRef>
       </spirit:view>
       <spirit:view>
+        <spirit:name>xilinx_anylanguagesynthesis</spirit:name>
+        <spirit:displayName>Synthesis</spirit:displayName>
+        <spirit:envIdentifier>:vivado.xilinx.com:synthesis</spirit:envIdentifier>
+        <spirit:fileSetRef>
+          <spirit:localName>xilinx_anylanguagesynthesis_view_fileset</spirit:localName>
+        </spirit:fileSetRef>
+      </spirit:view>
+      <spirit:view>
+        <spirit:name>xilinx_implementation</spirit:name>
+        <spirit:displayName>Implementation</spirit:displayName>
+        <spirit:envIdentifier>:vivado.xilinx.com:implementation</spirit:envIdentifier>
+        <spirit:fileSetRef>
+          <spirit:localName>xilinx_implementation_view_fileset</spirit:localName>
+        </spirit:fileSetRef>
+      </spirit:view>
+      <spirit:view>
         <spirit:name>xilinx_xpgui</spirit:name>
         <spirit:displayName>UI Layout</spirit:displayName>
         <spirit:envIdentifier>:vivado.xilinx.com:xgui.ui</spirit:envIdentifier>
@@ -391,6 +407,12 @@
             <spirit:left spirit:format="long" spirit:resolve="immediate">7</spirit:left>
             <spirit:right spirit:format="long" spirit:resolve="immediate">0</spirit:right>
           </spirit:vector>
+        </spirit:wire>
+      </spirit:port>
+      <spirit:port>
+        <spirit:name>mmcm_locked_o</spirit:name>
+        <spirit:wire>
+          <spirit:direction>out</spirit:direction>
         </spirit:wire>
       </spirit:port>
       <spirit:port>
@@ -837,7 +859,15 @@
       </spirit:modelParameter>
       <spirit:modelParameter spirit:dataType="integer">
         <spirit:name>C_PRETRIG_SAMPLES</spirit:name>
-        <spirit:value spirit:format="long" spirit:resolve="generated" spirit:id="MODELPARAM_VALUE.C_PRETRIG_SAMPLES">4096</spirit:value>
+        <spirit:value spirit:format="long" spirit:resolve="generated" spirit:id="MODELPARAM_VALUE.C_PRETRIG_SAMPLES">65536</spirit:value>
+      </spirit:modelParameter>
+      <spirit:modelParameter spirit:dataType="integer">
+        <spirit:name>C_PRETRIG_BRAM</spirit:name>
+        <spirit:value spirit:format="long" spirit:resolve="generated" spirit:id="MODELPARAM_VALUE.C_PRETRIG_BRAM">16</spirit:value>
+      </spirit:modelParameter>
+      <spirit:modelParameter spirit:dataType="integer">
+        <spirit:name>C_TRIG_STAGES</spirit:name>
+        <spirit:value spirit:format="long" spirit:resolve="generated" spirit:id="MODELPARAM_VALUE.C_TRIG_STAGES">4</spirit:value>
       </spirit:modelParameter>
       <spirit:modelParameter spirit:dataType="integer">
         <spirit:name>C_DEFAULT_POST</spirit:name>
@@ -940,6 +970,13 @@
       <spirit:enumeration spirit:text="No (user-wired)">0</spirit:enumeration>
       <spirit:enumeration spirit:text="Yes (Br Bank A)">1</spirit:enumeration>
     </spirit:choice>
+    <spirit:choice>
+      <spirit:name>choice_list_stages</spirit:name>
+      <spirit:enumeration spirit:text="1 stage">1</spirit:enumeration>
+      <spirit:enumeration spirit:text="2 stages">2</spirit:enumeration>
+      <spirit:enumeration spirit:text="3 stages">3</spirit:enumeration>
+      <spirit:enumeration spirit:text="4 stages">4</spirit:enumeration>
+    </spirit:choice>
   </spirit:choices>
   <spirit:fileSets>
     <spirit:fileSet>
@@ -961,11 +998,23 @@
         <spirit:fileType>verilogSource</spirit:fileType>
       </spirit:file>
       <spirit:file>
+        <spirit:name>hdl/pvla_seq_trigger.v</spirit:name>
+        <spirit:fileType>verilogSource</spirit:fileType>
+      </spirit:file>
+      <spirit:file>
+        <spirit:name>hdl/pvla_pretrig_bram.v</spirit:name>
+        <spirit:fileType>verilogSource</spirit:fileType>
+      </spirit:file>
+      <spirit:file>
         <spirit:name>hdl/pvla_word_packer.v</spirit:name>
         <spirit:fileType>verilogSource</spirit:fileType>
       </spirit:file>
       <spirit:file>
         <spirit:name>hdl/pvla_clk_wiz.v</spirit:name>
+        <spirit:fileType>verilogSource</spirit:fileType>
+      </spirit:file>
+      <spirit:file>
+        <spirit:name>hdl/pvla_samp_clk.v</spirit:name>
         <spirit:fileType>verilogSource</spirit:fileType>
       </spirit:file>
       <spirit:file>
@@ -984,52 +1033,46 @@
         <spirit:name>hdl/pvla.v</spirit:name>
         <spirit:fileType>verilogSource</spirit:fileType>
       </spirit:file>
-      <spirit:file>
-        <spirit:name>xdc/ftplus_ft601_pt_alpha.xdc</spirit:name>
-        <spirit:userFileType>xdc</spirit:userFileType>
-        <spirit:userFileType>USED_IN_synthesis</spirit:userFileType>
-        <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
-      </spirit:file>
-      <spirit:file>
-        <spirit:name>xdc/ftplus_ft601_pt_v2.xdc</spirit:name>
-        <spirit:userFileType>xdc</spirit:userFileType>
-        <spirit:userFileType>USED_IN_synthesis</spirit:userFileType>
-        <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
-      </spirit:file>
-      <spirit:file>
-        <spirit:name>xdc/ftplus_ft601_au_v2.xdc</spirit:name>
-        <spirit:userFileType>xdc</spirit:userFileType>
-        <spirit:userFileType>USED_IN_synthesis</spirit:userFileType>
-        <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
-      </spirit:file>
+    </spirit:fileSet>
+
+
+
+    <spirit:fileSet>
+      <spirit:name>xilinx_anylanguagesynthesis_view_fileset</spirit:name>
       <spirit:file>
         <spirit:name>xdc/ftplus_ft601_timing.xdc</spirit:name>
         <spirit:userFileType>xdc</spirit:userFileType>
         <spirit:userFileType>USED_IN_synthesis</spirit:userFileType>
         <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
+        <spirit:vendorExtensions>
+          <xilinx:enablement>
+            <xilinx:isEnabled xilinx:resolve="dependent" xilinx:id="FILE_ENABLEMENT.ftplus_ft601_timing" xilinx:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0)">true</xilinx:isEnabled>
+          </xilinx:enablement>
+        </spirit:vendorExtensions>
+      </spirit:file>
+    </spirit:fileSet>
+    <spirit:fileSet>
+      <spirit:name>xilinx_implementation_view_fileset</spirit:name>
+      <spirit:file>
+        <spirit:name>xdc/ftplus_ft601_timing.xdc</spirit:name>
+        <spirit:userFileType>xdc</spirit:userFileType>
+        <spirit:userFileType>USED_IN_synthesis</spirit:userFileType>
+        <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
+        <spirit:vendorExtensions>
+          <xilinx:enablement>
+            <xilinx:isEnabled xilinx:resolve="dependent" xilinx:id="FILE_ENABLEMENT.ftplus_ft601_timing" xilinx:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0)">true</xilinx:isEnabled>
+          </xilinx:enablement>
+        </spirit:vendorExtensions>
       </spirit:file>
       <spirit:file>
         <spirit:name>xdc/ftplus_ft601_impl.xdc</spirit:name>
         <spirit:userFileType>xdc</spirit:userFileType>
         <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
-      </spirit:file>
-      <spirit:file>
-        <spirit:name>xdc/br_bank_a_8ch.xdc</spirit:name>
-        <spirit:userFileType>xdc</spirit:userFileType>
-        <spirit:userFileType>USED_IN_synthesis</spirit:userFileType>
-        <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
-      </spirit:file>
-      <spirit:file>
-        <spirit:name>xdc/au_v2_sysclk.xdc</spirit:name>
-        <spirit:userFileType>xdc</spirit:userFileType>
-        <spirit:userFileType>USED_IN_synthesis</spirit:userFileType>
-        <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
-      </spirit:file>
-      <spirit:file>
-        <spirit:name>xdc/pt_v2_sysclk.xdc</spirit:name>
-        <spirit:userFileType>xdc</spirit:userFileType>
-        <spirit:userFileType>USED_IN_synthesis</spirit:userFileType>
-        <spirit:userFileType>USED_IN_implementation</spirit:userFileType>
+        <spirit:vendorExtensions>
+          <xilinx:enablement>
+            <xilinx:isEnabled xilinx:resolve="dependent" xilinx:id="FILE_ENABLEMENT.ftplus_ft601_impl" xilinx:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0)">true</xilinx:isEnabled>
+          </xilinx:enablement>
+        </spirit:vendorExtensions>
       </spirit:file>
     </spirit:fileSet>
     <spirit:fileSet>
@@ -1055,7 +1098,7 @@
       </spirit:file>
     </spirit:fileSet>
   </spirit:fileSets>
-  <spirit:description>Internal FPGA logic analyzer (4/8/16 ch packer). Au V2 first. FT601 Lucid WR / 4 KiB bursts; IOBUF 245; 8-bit fabric pattern lock. No DDR3.</spirit:description>
+  <spirit:description>Internal FPGA logic analyzer (4/8/16 ch packer). Au V2 first. FT601 Lucid WR / 4 KiB bursts; IOBUF 245; 4-stage hardware trigger; circular pre-trigger BRAM. No DDR3.</spirit:description>
   <spirit:parameters>
     <spirit:parameter>
       <spirit:name>C_NUM_CH</spirit:name>
@@ -1089,8 +1132,18 @@
     </spirit:parameter>
     <spirit:parameter>
       <spirit:name>C_PRETRIG_SAMPLES</spirit:name>
-      <spirit:displayName>Pre-trigger BRAM depth</spirit:displayName>
-      <spirit:value spirit:format="long" spirit:resolve="user" spirit:id="PARAM_VALUE.C_PRETRIG_SAMPLES">4096</spirit:value>
+      <spirit:displayName>Pre-trigger samples (derived)</spirit:displayName>
+      <spirit:value spirit:format="long" spirit:resolve="generated" spirit:id="PARAM_VALUE.C_PRETRIG_SAMPLES">65536</spirit:value>
+    </spirit:parameter>
+    <spirit:parameter>
+      <spirit:name>C_PRETRIG_BRAM</spirit:name>
+      <spirit:displayName>Pre-trigger BRAM (RAMB36)</spirit:displayName>
+      <spirit:value spirit:format="long" spirit:resolve="user" spirit:id="PARAM_VALUE.C_PRETRIG_BRAM" spirit:minimum="4" spirit:maximum="40">16</spirit:value>
+    </spirit:parameter>
+    <spirit:parameter>
+      <spirit:name>C_TRIG_STAGES</spirit:name>
+      <spirit:displayName>Hardware trigger stages</spirit:displayName>
+      <spirit:value spirit:format="long" spirit:resolve="user" spirit:id="PARAM_VALUE.C_TRIG_STAGES" spirit:choiceRef="choice_list_stages">4</spirit:value>
     </spirit:parameter>
     <spirit:parameter>
       <spirit:name>C_DEFAULT_POST</spirit:name>
@@ -1145,7 +1198,7 @@
       </xilinx:taxonomies>
       <xilinx:displayName>PVLA</xilinx:displayName>
       <xilinx:vendorDisplayName>greg676</xilinx:vendorDisplayName>
-      <xilinx:coreRevision>15</xilinx:coreRevision>
+      <xilinx:coreRevision>18</xilinx:coreRevision>
       <xilinx:upgrades>
         <xilinx:canUpgradeFrom>greg676:user:pvla:1.0</xilinx:canUpgradeFrom>
       </xilinx:upgrades>

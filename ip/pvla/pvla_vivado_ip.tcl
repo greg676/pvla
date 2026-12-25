@@ -31,8 +31,11 @@ set file_list [list \
   [file join $ip_dir hdl/ft601_reset.v] \
   [file join $ip_dir hdl/la_fifo36_fwft.v] \
   [file join $ip_dir hdl/la_pattern_cmp.v] \
+  [file join $ip_dir hdl/pvla_seq_trigger.v] \
+  [file join $ip_dir hdl/pvla_pretrig_bram.v] \
   [file join $ip_dir hdl/pvla_word_packer.v] \
   [file join $ip_dir hdl/pvla_clk_wiz.v] \
+  [file join $ip_dir hdl/pvla_samp_clk.v] \
   [file join $ip_dir hdl/pvla_internal_src.v] \
   [file join $ip_dir hdl/pvla_axi_lite.v] \
   [file join $ip_dir hdl/pvla_capture.v] \
@@ -127,7 +130,9 @@ pvla_user_param C_SAMPLE_DIV      1    long
 pvla_user_param C_SAMPLE_CLK_SRC  0    long
 pvla_user_param C_INPUT_PATH      0    long
 pvla_user_param C_PAD_MODE        0    long
-pvla_user_param C_PRETRIG_SAMPLES 4096 long
+pvla_user_param C_PRETRIG_SAMPLES 65536 long
+pvla_user_param C_PRETRIG_BRAM    16   long 4 40
+pvla_user_param C_TRIG_STAGES     4    long
 pvla_user_param C_DEFAULT_POST    2048 long
 pvla_user_param C_PHY             0    long
 pvla_user_param C_BOARD           2    long
@@ -168,6 +173,9 @@ set_property value_validation_pairs {{IOBUF 245} 0 {ALWAYS_DRIVE} 1} [ipx::get_u
 set_property value_validation_type pairs [ipx::get_user_parameters C_DEFAULT_SOURCE -of_objects [ipx::current_core]]
 set_property value_validation_pairs {{Counter} 0 {Walking-one} 1 {BD probe_i} 2} [ipx::get_user_parameters C_DEFAULT_SOURCE -of_objects [ipx::current_core]]
 
+set_property value_validation_type pairs [ipx::get_user_parameters C_TRIG_STAGES -of_objects [ipx::current_core]]
+set_property value_validation_pairs {{1 stage} 1 {2 stages} 2 {3 stages} 3 {4 stages} 4} [ipx::get_user_parameters C_TRIG_STAGES -of_objects [ipx::current_core]]
+
 # ── Port enablement (hide FT601 from STREAM; hide AXIS from FT601) ─
 set_property enablement_dependency {$C_PHY == 0} [ipx::get_ports ft_* -of_objects [ipx::current_core]]
 set_property enablement_dependency {$C_PHY == 1} [ipx::get_ports m_axis_* -of_objects [ipx::current_core]]
@@ -188,7 +196,10 @@ catch { set_property enablement_dependency {$C_PHY == 1 || $C_SAMPLE_CLK_SRC == 
 
 # probe_i width follows C_NUM_CH (HDL parameter already drives the port)
 
-# ── Scoped XDCs (MIG-style pin files, attached to this instance) ─
+# Board PACKAGE_PIN maps stay in xdc/ as reference files. Do not package
+# them as IP-scoped XDCs: scoped get_ports hits internal instance pins
+# (Netlist 29-160) and a wrapper top must own PACKAGE_PIN / IOSTANDARD.
+# Timing / impl XDCs are valid without PACKAGE_PIN and stay in the IP.
 proc pvla_add_xdc { relpath {synth 1} } {
   set core [ipx::current_core]
   set fg [ipx::get_file_groups xilinx_implementation -of_objects $core]
@@ -204,27 +215,13 @@ proc pvla_add_xdc { relpath {synth 1} } {
   } else {
     set_property used_in {implementation} $f
   }
-  catch { set_property scoped_to_ref pvla $f }
   return $f
 }
 
-set f_alpha [pvla_add_xdc xdc/ftplus_ft601_pt_alpha.xdc 1]
-set f_v2    [pvla_add_xdc xdc/ftplus_ft601_pt_v2.xdc 1]
-set f_au    [pvla_add_xdc xdc/ftplus_ft601_au_v2.xdc 1]
-set f_time  [pvla_add_xdc xdc/ftplus_ft601_timing.xdc 1]
-set f_impl  [pvla_add_xdc xdc/ftplus_ft601_impl.xdc 0]
-set f_br    [pvla_add_xdc xdc/br_bank_a_8ch.xdc 1]
-set f_auclk [pvla_add_xdc xdc/au_v2_sysclk.xdc 1]
-set f_ptclk [pvla_add_xdc xdc/pt_v2_sysclk.xdc 1]
-
-set_property enablement_tcl_expr {$C_PHY == 0 && $C_BOARD == 0} $f_alpha
-set_property enablement_tcl_expr {$C_PHY == 0 && $C_BOARD == 1} $f_v2
-set_property enablement_tcl_expr {$C_PHY == 0 && $C_BOARD == 2} $f_au
+set f_time [pvla_add_xdc xdc/ftplus_ft601_timing.xdc 1]
+set f_impl [pvla_add_xdc xdc/ftplus_ft601_impl.xdc 0]
 set_property enablement_tcl_expr {$C_PHY == 0} $f_time
 set_property enablement_tcl_expr {$C_PHY == 0} $f_impl
-set_property enablement_tcl_expr {$C_INCLUDE_BR_XDC != 0} $f_br
-set_property enablement_tcl_expr {$C_PHY == 0 && $C_BOARD == 2} $f_auclk
-set_property enablement_tcl_expr {$C_PHY == 0 && ($C_BOARD == 0 || $C_BOARD == 1)} $f_ptclk
 
 # ── GUI ─────────────────────────────────────────────────────────
 proc setup_ip_gui {} {
@@ -255,13 +252,15 @@ proc setup_ip_gui {} {
     -text {PVLA packs 4/8/16 channels into 32-bit FT601 USB words. All three packers exist; mux by width. Clocking Wizard (7 outs, enables): 400/200/100 MHz for 4/8/16 ch = 50 Mword/s USB. Not 800/400/200. Default: Au V2, internal counter, IOBUF 245, host OUT ARM/QUERY. 4 KiB WR-after-TXE. No DDR3.}
 
   set g [ipgui::add_group -name {Capture} -component [ipx::current_core] -parent $page -display_name {Capture}]
-  foreach n {C_NUM_CH C_INPUT_PATH C_DEFAULT_SOURCE C_PRETRIG_SAMPLES C_DEFAULT_POST} {
+  foreach n {C_NUM_CH C_INPUT_PATH C_DEFAULT_SOURCE C_PRETRIG_BRAM C_PRETRIG_SAMPLES C_TRIG_STAGES C_DEFAULT_POST} {
     ipgui::add_param -name $n -component [ipx::current_core] -parent $g
   }
   set_param_properties C_NUM_CH {Channels (4 / 8 / 16)} {Packing mode. 8 default. 4ch: 8 samples/word, 8ch: 4, 16ch: 2.}
   set_param_properties C_INPUT_PATH {Input path} {Internal fabric OR external LVCMOS33 pins. Not mixed.}
   set_param_properties C_DEFAULT_SOURCE {Internal source} {Counter / walking-one / BD probe_i. Ignored when path is External.} {$C_INPUT_PATH == 0}
-  set_param_properties C_PRETRIG_SAMPLES {Pre-trigger BRAM depth} {Power of two. Not DDR3. Live dumps in 4 KiB PHY bursts.}
+  set_param_properties C_PRETRIG_BRAM {Pre-trigger BRAM (RAMB36)} {4-40 RAMB36 circular buffer. Default 16 = 64 KiB. No DDR3.}
+  set_param_properties C_PRETRIG_SAMPLES {Pre-trigger samples (derived)} {C_PRETRIG_BRAM * 1024 * (32/C_NUM_CH). Default exceeds 16k samples.}
+  set_param_properties C_TRIG_STAGES {Hardware trigger stages} {1-4 sequential fabric stages: levels, edges, pulse widths.}
   set_param_properties C_DEFAULT_POST {Default post-trigger samples} {}
 
   set g [ipgui::add_group -name {Clocks} -component [ipx::current_core] -parent $page -display_name {Clocks vs FT601 100 MHz}]
@@ -269,7 +268,7 @@ proc setup_ip_gui {} {
     ipgui::add_param -name $n -component [ipx::current_core] -parent $g
   }
   ipgui::add_static_text -name {RateMath} -component [ipx::current_core] -parent $g \
-    -text {Clocking Wizard from ft_clk (7 outs, enables): clk_out1/2/3 = 100/200/400 MHz for 16/8/4 ch. BUFGMUX tree picks the nibble/byte/halfword clock. usb_Mword/s = C_SAMPLE_MHZ / (32/C_NUM_CH) / C_SAMPLE_DIV. Default div=1 -> 50 Mword/s USB.}
+    -text {Clocking Wizard from ft_clk (7 outs, enables): clk_out1/2/3 = 100/200/400 MHz for 16/8/4 ch. Wizard C_NUM_CH picks the already-buffered MMCM clock (no BUFGMUX cascade). usb_Mword/s = C_SAMPLE_MHZ / (32/C_NUM_CH) / C_SAMPLE_DIV. Default div=1 -> 50 Mword/s USB.}
   set_param_properties C_SAMPLE_CLK_SRC {Sample clock} {Clocking Wizard from ft_clk (400/200/100 MHz for 4/8/16 ch, 7 outs with enables) or external sample_clk.}
   set_param_properties C_SAMPLE_MHZ {Advertised sample rate} {Safe set: 400/200/100 MS/s for 4/8/16 ch = 50 Mword/s USB. Not 800/400/200.} {} {$C_NUM_CH == 4 ? 400 : ($C_NUM_CH == 16 ? 100 : 200)}
   set_param_properties C_SAMPLE_DIV {Sample divider} {Extra 1/2/4/8 from the advertised rate. Default 1 keeps 50 Mword/s USB.}
@@ -313,11 +312,19 @@ catch {
 #   CONFIG.PRIM_IN_FREQ 100.000  CONFIG.PRIMITIVE MMCM
 
 set_property previous_version_for_upgrade greg676:user:pvla:1.0 [ipx::current_core]
-set_property core_revision 15 [ipx::current_core]
+set_property core_revision 18 [ipx::current_core]
 
 ipx::create_xgui_files [ipx::current_core]
 ipx::update_checksums [ipx::current_core]
 ipx::save_core [ipx::current_core]
+
+# Re-stamp so save_core cannot put board PACKAGE_PIN XDCs or
+# spirit:isPresent back into component.xml (IP_Flow 19-395 / 29-160).
+if {[catch {
+  exec python3 [file join $ip_dir scripts/stamp_xdc_enablement.py]
+} stamp_err]} {
+  puts "WARNING: could not stamp XDC enablement into component.xml: $stamp_err"
+}
 
 set_property ip_repo_paths $ip_dir [current_project]
 update_ip_catalog

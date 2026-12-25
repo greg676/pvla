@@ -12,16 +12,21 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y iverilog verilator gcc make python3 gitleaks
+          sudo apt-get install -y iverilog verilator gcc make python3 gitleaks libxml2-utils
       - name: IP structural check
         run: |
           python3 ip/pvla/scripts/check_pvla_ip.py
           python3 ip/pvla/scripts/tb_pvla_word_packer.py
+          xmllint --noout ip/pvla/component.xml
+          iverilog -g2012 -o /tmp/tb_pvla_samp_clk.vvp ip/pvla/scripts/tb_pvla_samp_clk.v ip/pvla/hdl/pvla_samp_clk.v
+          vvp /tmp/tb_pvla_samp_clk.vvp
       - name: RTL lint and simulation
         run: |
           verilator --lint-only -Wall -Wno-fatal --top-module pvla_word_packer ip/pvla/hdl/pvla_word_packer.v
           verilator --lint-only -Wall -Wno-fatal --top-module la_pattern_cmp ip/pvla/hdl/la_pattern_cmp.v
           verilator --lint-only -Wall -Wno-fatal --top-module pvla_internal_src ip/pvla/hdl/pvla_internal_src.v
+          verilator --lint-only -Wall -Wno-fatal --top-module pvla_seq_trigger ip/pvla/hdl/pvla_seq_trigger.v
+          verilator --lint-only -Wall -Wno-fatal --top-module pvla_pretrig_bram ip/pvla/hdl/pvla_pretrig_bram.v
           make -C sim/la test
           sh sim/compile_ip.sh
       - name: Host self-tests

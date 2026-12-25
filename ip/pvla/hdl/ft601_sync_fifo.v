@@ -72,21 +72,64 @@ module ft601_sync_fifo #(
     assign ft_oe = oe_n_r;
     assign ft_rd = rd_n_r;
     assign ft_wr = wr_n_r;
+
+    wire [31:0] data_pad_i;
+    wire [3:0]  be_pad_i;
+    wire        pad_t = ~data_oe_r;
+
     generate
         if (ALWAYS_DRIVE) begin : g_drive
-            assign ft_data = data_o_r;
-            assign ft_be   = be_o_r;
-        end else begin : g_z
-            assign ft_data = data_oe_r ? data_o_r : 32'bz;
-            assign ft_be   = data_oe_r ? be_o_r   : 4'bz;
+            assign ft_data   = data_o_r;
+            assign ft_be     = be_o_r;
+            assign data_pad_i = ft_data;
+            assign be_pad_i   = ft_be;
+        end else begin : g_iobuf
+            // Explicit IOBUF so global synthesis keeps 32+4 bidirectional
+            // pads. Inferred `?: 1'bz` was stripped to OBUF under OOC
+            // (Synth 8-5799). Icarus has no UNISIM, so keep a behavioral
+            // tristate there.
+            genvar gi;
+            for (gi = 0; gi < 32; gi = gi + 1) begin : g_data
+`ifdef ICARUS
+                assign ft_data[gi]    = data_oe_r ? data_o_r[gi] : 1'bz;
+                assign data_pad_i[gi] = ft_data[gi];
+`else
+                IOBUF u_data_iobuf (
+                    .I  (data_o_r[gi]),
+                    .O  (data_pad_i[gi]),
+                    .T  (pad_t),
+                    .IO (ft_data[gi])
+                );
+`endif
+            end
+            for (gi = 0; gi < 4; gi = gi + 1) begin : g_be
+`ifdef ICARUS
+                assign ft_be[gi]    = data_oe_r ? be_o_r[gi] : 1'bz;
+                assign be_pad_i[gi] = ft_be[gi];
+`else
+                IOBUF u_be_iobuf (
+                    .I  (be_o_r[gi]),
+                    .O  (be_pad_i[gi]),
+                    .T  (pad_t),
+                    .IO (ft_be[gi])
+                );
+`endif
+            end
         end
     endgenerate
 
     always @(posedge ft_clk) begin
-        rxf_r    <= ft_rxf;
-        txe_r    <= ft_txe;
-        data_i_r <= ft_data;
-        be_i_r   <= ft_be;
+        if (rst) begin
+            rxf_r    <= 1'b1;
+            txe_r    <= 1'b1;
+            data_i_r <= 32'd0;
+            be_i_r   <= 4'h0;
+        end else begin
+            rxf_r    <= ft_rxf;
+            txe_r    <= ft_txe;
+            data_i_r <= data_pad_i;
+            be_i_r   <= be_pad_i;
+        end
     end
 
     reg [1:0]  state;
@@ -105,9 +148,12 @@ module ft601_sync_fifo #(
     reg [10:0] burst_w;
     wire burst_room = (burst_w < TX_BURST_WORDS[10:0]);
 
-    // End the 4 KiB transaction by count (not TXE). Live TXE still gates WR
-    // if the ping-pong buffer is not ready. IOB WR; combo WR is WNS −6.5 ns.
-    wire can_wr    = writing && tx_valid && burst_room && (ft_txe == 1'b0) && !rst;
+    // End the 4 KiB transaction by count (not TXE). Gate WR from the
+    // fabric-registered TXE sample so ft_txe is not a combo input path
+    // into capture CE (lock_idx_r) at 100 MHz. DATA is still registered
+    // one cycle before WR (Lucid DATA-before-WR). IOB WR; combo WR is
+    // WNS −6.5 ns.
+    wire can_wr    = writing && tx_valid && burst_room && (txe_r == 1'b0) && !rst;
     wire wr_n_c    = can_wr ? 1'b0 : 1'b1;
     wire reading_z = reading && !ALWAYS_DRIVE;
     wire data_oe_c = ~reading_z;

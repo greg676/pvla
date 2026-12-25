@@ -1,0 +1,7 @@
+vivado_project_pt_alpha/
+*.jou
+*.log
+*.str
+.Xil/
+bitstreams/*.bit
+bitstreams/*.ltx

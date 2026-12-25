@@ -12,7 +12,9 @@ proc init_gui { IPINST } {
   ipgui::add_param $IPINST -name "C_NUM_CH" -parent $ch
   ipgui::add_param $IPINST -name "C_INPUT_PATH" -parent $ch
   ipgui::add_param $IPINST -name "C_DEFAULT_SOURCE" -parent $ch
+  ipgui::add_param $IPINST -name "C_PRETRIG_BRAM" -parent $ch -widget comboBox
   ipgui::add_param $IPINST -name "C_PRETRIG_SAMPLES" -parent $ch
+  ipgui::add_param $IPINST -name "C_TRIG_STAGES" -parent $ch
   ipgui::add_param $IPINST -name "C_DEFAULT_POST" -parent $ch
 
   set clk [ipgui::add_group $IPINST -name {Clocks} -parent $page -display_name {Clocks vs FT601 100 MHz}]
@@ -20,7 +22,7 @@ proc init_gui { IPINST } {
   ipgui::add_param $IPINST -name "C_SAMPLE_MHZ" -parent $clk
   ipgui::add_param $IPINST -name "C_SAMPLE_DIV" -parent $clk
   ipgui::add_static_text $IPINST -name RateMath -parent $clk \
-    -text {Clocking Wizard from ft_clk (7 outs, enables): clk_out1/2/3 = 100/200/400 MHz for 16/8/4 ch. BUFGMUX tree picks the nibble/byte/halfword clock. usb_Mword/s = C_SAMPLE_MHZ / (32/C_NUM_CH) / C_SAMPLE_DIV. Default div=1 -> 50 Mword/s USB.}
+    -text {Clocking Wizard from ft_clk (7 outs, enables): clk_out1/2/3 = 100/200/400 MHz for 16/8/4 ch. Wizard C_NUM_CH picks the already-buffered MMCM clock (no BUFGMUX cascade). usb_Mword/s = C_SAMPLE_MHZ / (32/C_NUM_CH) / C_SAMPLE_DIV. Default div=1 -> 50 Mword/s USB.}
 
   set phy [ipgui::add_group $IPINST -name {PHY} -parent $page -display_name {PHY and board}]
   ipgui::add_param $IPINST -name "C_PHY" -parent $phy
@@ -43,8 +45,12 @@ proc init_gui { IPINST } {
   set_property tooltip {Safe set: 400/200/100 MS/s for 4/8/16 ch = 50 Mword/s USB. Tracks C_NUM_CH. Not 800/400/200 (one packed word per ft_clk).} [ipgui::get_guiparamspec -name C_SAMPLE_MHZ -component $IPINST]
   set_property display_name {Sample divider} [ipgui::get_guiparamspec -name C_SAMPLE_DIV -component $IPINST]
   set_property tooltip {Extra 1/2/4/8 from the advertised rate. Default 1 keeps 50 Mword/s USB.} [ipgui::get_guiparamspec -name C_SAMPLE_DIV -component $IPINST]
-  set_property display_name {Pre-trigger BRAM depth} [ipgui::get_guiparamspec -name C_PRETRIG_SAMPLES -component $IPINST]
-  set_property tooltip {Circular BRAM entries. Power of two. Not DDR3. Live path dumps in 4 KiB PHY bursts.} [ipgui::get_guiparamspec -name C_PRETRIG_SAMPLES -component $IPINST]
+  set_property display_name {Pre-trigger BRAM (RAMB36)} [ipgui::get_guiparamspec -name C_PRETRIG_BRAM -component $IPINST]
+  set_property tooltip {Circular pre-trigger BRAM, 4-40 RAMB36. Default 16 = 64 KiB packed words. No DDR3.} [ipgui::get_guiparamspec -name C_PRETRIG_BRAM -component $IPINST]
+  set_property display_name {Pre-trigger samples (derived)} [ipgui::get_guiparamspec -name C_PRETRIG_SAMPLES -component $IPINST]
+  set_property tooltip {Derived: C_PRETRIG_BRAM * 1024 * (32/C_NUM_CH) samples. Default exceeds 16k.} [ipgui::get_guiparamspec -name C_PRETRIG_SAMPLES -component $IPINST]
+  set_property display_name {Hardware trigger stages} [ipgui::get_guiparamspec -name C_TRIG_STAGES -component $IPINST]
+  set_property tooltip {1-4 sequential fabric stages: levels, edges, pulse widths. Decoder triggers stay on the host.} [ipgui::get_guiparamspec -name C_TRIG_STAGES -component $IPINST]
   set_property display_name {Default post-trigger samples} [ipgui::get_guiparamspec -name C_DEFAULT_POST -component $IPINST]
   set_property display_name {PHY} [ipgui::get_guiparamspec -name C_PHY -component $IPINST]
   set_property tooltip {FT601 pads are auto-pinned by the IP XDC (not BD nets). STREAM exposes m_axis_*. Lucid WR, 4 KiB bursts, RX unused.} [ipgui::get_guiparamspec -name C_PHY -component $IPINST]
@@ -97,11 +103,29 @@ proc validate_PARAM_VALUE.C_INPUT_PATH { PARAM_VALUE.C_INPUT_PATH } { return tru
 proc update_PARAM_VALUE.C_PAD_MODE { PARAM_VALUE.C_PAD_MODE } {}
 proc validate_PARAM_VALUE.C_PAD_MODE { PARAM_VALUE.C_PAD_MODE } { return true }
 
-proc update_PARAM_VALUE.C_PRETRIG_SAMPLES { PARAM_VALUE.C_PRETRIG_SAMPLES } {}
+proc update_PARAM_VALUE.C_PRETRIG_BRAM { PARAM_VALUE.C_PRETRIG_BRAM } {}
+proc validate_PARAM_VALUE.C_PRETRIG_BRAM { PARAM_VALUE.C_PRETRIG_BRAM } {
+  set v [get_property value ${PARAM_VALUE.C_PRETRIG_BRAM}]
+  if {$v < 4 || $v > 40} { return false }
+  return true
+}
+
+proc update_PARAM_VALUE.C_TRIG_STAGES { PARAM_VALUE.C_TRIG_STAGES } {}
+proc validate_PARAM_VALUE.C_TRIG_STAGES { PARAM_VALUE.C_TRIG_STAGES } {
+  set v [get_property value ${PARAM_VALUE.C_TRIG_STAGES}]
+  if {$v < 1 || $v > 4} { return false }
+  return true
+}
+
+proc update_PARAM_VALUE.C_PRETRIG_SAMPLES { PARAM_VALUE.C_PRETRIG_SAMPLES PARAM_VALUE.C_PRETRIG_BRAM PARAM_VALUE.C_NUM_CH } {
+  set bram [get_property value ${PARAM_VALUE.C_PRETRIG_BRAM}]
+  set ch [get_property value ${PARAM_VALUE.C_NUM_CH}]
+  set samples [expr {$bram * 1024 * (32 / $ch)}]
+  set_property value $samples ${PARAM_VALUE.C_PRETRIG_SAMPLES}
+}
 proc validate_PARAM_VALUE.C_PRETRIG_SAMPLES { PARAM_VALUE.C_PRETRIG_SAMPLES } {
   set v [get_property value ${PARAM_VALUE.C_PRETRIG_SAMPLES}]
-  if {$v < 16} { return false }
-  if {($v & ($v - 1)) != 0} { return false }
+  if {$v < 16384} { return false }
   return true
 }
 
@@ -149,6 +173,12 @@ proc update_MODELPARAM_VALUE.C_PAD_MODE { MODELPARAM_VALUE.C_PAD_MODE PARAM_VALU
 }
 proc update_MODELPARAM_VALUE.C_PRETRIG_SAMPLES { MODELPARAM_VALUE.C_PRETRIG_SAMPLES PARAM_VALUE.C_PRETRIG_SAMPLES } {
   set_property value [get_property value ${PARAM_VALUE.C_PRETRIG_SAMPLES}] ${MODELPARAM_VALUE.C_PRETRIG_SAMPLES}
+}
+proc update_MODELPARAM_VALUE.C_PRETRIG_BRAM { MODELPARAM_VALUE.C_PRETRIG_BRAM PARAM_VALUE.C_PRETRIG_BRAM } {
+  set_property value [get_property value ${PARAM_VALUE.C_PRETRIG_BRAM}] ${MODELPARAM_VALUE.C_PRETRIG_BRAM}
+}
+proc update_MODELPARAM_VALUE.C_TRIG_STAGES { MODELPARAM_VALUE.C_TRIG_STAGES PARAM_VALUE.C_TRIG_STAGES } {
+  set_property value [get_property value ${PARAM_VALUE.C_TRIG_STAGES}] ${MODELPARAM_VALUE.C_TRIG_STAGES}
 }
 proc update_MODELPARAM_VALUE.C_DEFAULT_POST { MODELPARAM_VALUE.C_DEFAULT_POST PARAM_VALUE.C_DEFAULT_POST } {
   set_property value [get_property value ${PARAM_VALUE.C_DEFAULT_POST}] ${MODELPARAM_VALUE.C_DEFAULT_POST}

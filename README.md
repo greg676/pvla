@@ -21,6 +21,7 @@ The Vivado IP Wizard selects width and rate. Default bring-up board is Alchitry 
 | [`host/`](host/) | MIT CLI / Python capture, loopback, PulseView `.sr` export, trigger applet |
 | [`drivers/libsigrok-pvla-gpl/`](drivers/libsigrok-pvla-gpl/) | GPL-3 libsigrok / PulseView overlay (isolated from the MIT tree) |
 | [`examples/alchitry-au-v2/`](examples/alchitry-au-v2/) | SRAM-loadable Au V2 capture top used on the bench |
+| [`examples/pt-alpha-catalog-ip/`](examples/pt-alpha-catalog-ip/) | PT_ALPHA catalog-IP build (`xc7a100tfgg484-2`) with ~2 Hz LED0 heartbeat |
 | [`docs/`](docs/) | Architecture, wizard guide, hardware safety, roadmap |
 
 ## Quick start
@@ -52,4 +53,5 @@ PulseView / libsigrok integration lives only under `drivers/libsigrok-pvla-gpl/`
 - Live bench baseline: 8 ch @ 200 MS/s packed counter into PulseView (source PR #38).
 - Catalog IP: 4/8/16-bit packer, 400/200/100 MS/s wizard, Au V2 BD autoconnect (PRs #20, #31, #32, #44).
 - Fabric 8-bit pattern lock + FT601 OUT ARM/QUERY (PR #42): simulation PASS, **not yet SRAM-loaded**.
-- Logic-analyzer parity items still open: multi-stage trigger, ≥16k pre-trigger, browser GUI, MCP server. See [docs/ROADMAP.md](docs/ROADMAP.md).
+- 4-stage hardware trigger and circular pre-trigger BRAM are in the catalog IP.
+- Logic-analyzer parity items still open: browser GUI, MCP server. See [docs/ROADMAP.md](docs/ROADMAP.md).

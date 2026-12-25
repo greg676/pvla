@@ -4,7 +4,7 @@ Catalog IP for the internal FPGA logic analyzer.
 
 **VLNV:** `greg676:user:pvla:1.0`
 
-Educational **4 / 8 / 16-channel packer**: N samples fill one 32-bit USB word. First board is Alchitry Au V2 + Ft+ FT601. PHY is the Lucid DATA-before-WR core with **4 KiB write bursts**. Default pads are **IOBUF 245**: after each 4 KiB WR, hold WR, clock host OUT (opcode + pattern + trigger_line_pct), status IN, re-ARM. 8-bit packed-byte lock is in fabric. No DDR3.
+Educational **4 / 8 / 16-channel packer**: N samples fill one 32-bit USB word. First board is Alchitry Au V2 + Ft+ FT601. PHY is the Lucid DATA-before-WR core with **4 KiB write bursts**. Default pads are **IOBUF 245**: host OUT `CFG`/`ARM`/`QUERY`/`ABORT`, circular pre-trigger BRAM dump, status IN, stop-on-capture. Fabric holds a 1–4 stage hardware trigger. No DDR3.
 
 ## Add to a project
 
@@ -24,7 +24,7 @@ FT601 pads are I/O of the IP so an IP-scoped XDC can bind package pins. They are
 | **8** (default) | 4 | `[7:0]=t+0` … `[31:24]=t+3` |
 | 16 | 2 | `[15:0]=t+0` … `[31:16]=t+1` |
 
-RTL: `hdl/pvla_word_packer.v`. Capture instantiates **u_pack4, u_pack8, and u_pack16** and muxes by `C_NUM_CH`. Clocking Wizard (`hdl/pvla_clk_wiz.v`) from `ft_clk` makes **400 / 200 / 100 MHz**.
+RTL: `hdl/pvla_word_packer.v`. Capture instantiates **u_pack4, u_pack8, and u_pack16** and muxes by `C_NUM_CH`. Clocking Wizard (`hdl/pvla_clk_wiz.v`) from `ft_clk` makes **400 / 200 / 100 MHz**. `hdl/pvla_samp_clk.v` picks the matching BUFG output from wizard `C_NUM_CH` (7-series legal; no BUFGMUX cascade).
 
 PHY, FIFO36, and pattern compare live in `hdl/` so the catalog IP is self-contained.
 

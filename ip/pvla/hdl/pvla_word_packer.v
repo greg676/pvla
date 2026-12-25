@@ -9,6 +9,12 @@
 // BE at the PHY is 4'hF. Every DATA bit is a packed sample bit
 // (4 ch uses [31:28] as sample t+7, not "unused").
 // One width per instance. Capture keeps u_pack4, u_pack8, u_pack16 live.
+//
+// Reset is a local registered copy, and !arm is a clock-enable clear
+// rather than a combo reset. Combo rst||!arm made a 400 MHz path from
+// the sample / BRAM WRCLK domain into the pack4 word register reset
+// (Vivado: 2.5 ns period vs ~3.37 ns). Packing stays one sample per
+// clock so 4/8/16 golden words do not slip.
 module pvla_word_packer #(
     parameter integer C_NUM_CH = 8
 ) (
@@ -23,8 +29,15 @@ module pvla_word_packer #(
     input  wire                word_ready
 );
 
+    (* keep = "true" *) reg rst_r = 1'b1;
+    (* keep = "true" *) reg arm_r = 1'b0;
+    always @(posedge clk) begin
+        rst_r <= rst;
+        arm_r <= arm;
+    end
+
     wire stall = word_valid && !word_ready;
-    assign sample_ready = arm && !stall && !rst;
+    assign sample_ready = arm_r && !stall && !rst_r;
 
     generate
         if (C_NUM_CH == 4) begin : g_pack4
@@ -34,10 +47,14 @@ module pvla_word_packer #(
             wire take = sample_valid && sample_ready;
             wire [7:0] nibble_we = take ? (8'b1 << nibble_sel) : 8'b0;
             always @(posedge clk) begin
-                if (rst || !arm) begin
+                if (rst_r) begin
                     word       <= 32'h0;
                     nibble_sel <= 3'd0;
                     word_o     <= 32'h0;
+                    word_valid <= 1'b0;
+                end else if (!arm_r) begin
+                    word       <= 32'h0;
+                    nibble_sel <= 3'd0;
                     word_valid <= 1'b0;
                 end else begin
                     if (word_valid && word_ready)
@@ -67,10 +84,14 @@ module pvla_word_packer #(
             reg half_sel;
             wire take = sample_valid && sample_ready;
             always @(posedge clk) begin
-                if (rst || !arm) begin
+                if (rst_r) begin
                     word       <= 32'h0;
                     half_sel   <= 1'b0;
                     word_o     <= 32'h0;
+                    word_valid <= 1'b0;
+                end else if (!arm_r) begin
+                    word       <= 32'h0;
+                    half_sel   <= 1'b0;
                     word_valid <= 1'b0;
                 end else begin
                     if (word_valid && word_ready)
@@ -97,10 +118,14 @@ module pvla_word_packer #(
             wire take = sample_valid && sample_ready;
             wire [3:0] byte_we = take ? (4'b1 << byte_sel) : 4'b0;
             always @(posedge clk) begin
-                if (rst || !arm) begin
+                if (rst_r) begin
                     word       <= 32'h0;
                     byte_sel   <= 2'd0;
                     word_o     <= 32'h0;
+                    word_valid <= 1'b0;
+                end else if (!arm_r) begin
+                    word       <= 32'h0;
+                    byte_sel   <= 2'd0;
                     word_valid <= 1'b0;
                 end else begin
                     if (word_valid && word_ready)

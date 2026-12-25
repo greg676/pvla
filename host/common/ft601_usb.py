@@ -208,7 +208,7 @@ def _bus_reset() -> None:
 class Ft601Libusb:
     name = "libusb"
 
-    def __init__(self, index: int = 0, timeout_ms: int = 5000):
+    def __init__(self, index: int = 0, timeout_ms: int = 5000, skip_reset: bool = True):
         self.lib = _load_libusb()
         self.ctx = c_void_p()
         self.handle = c_void_p()
@@ -218,7 +218,8 @@ class Ft601Libusb:
         self.ep_out = PIPE_OUT
         self.ep_in = PIPE_IN
         self.timeout_ms = timeout_ms
-        _bus_reset()
+        if not skip_reset:
+            _bus_reset()
         rc = self.lib.libusb_init(byref(self.ctx))
         if rc != 0:
             raise RuntimeError(f"libusb_init failed ({rc})")
@@ -354,7 +355,7 @@ class Ft601Libusb:
 class Ft601D3xx:
     name = "d3xx"
 
-    def __init__(self, index: int = 0, timeout_ms: int = 5000, skip_reset: bool = False):
+    def __init__(self, index: int = 0, timeout_ms: int = 5000, skip_reset: bool = True):
         names = [
             os.environ.get("FTD3XX_LIB"),
             "/opt/ftdi/d3xx/libftd3xx.so",
@@ -495,6 +496,8 @@ def open_ft601(index: int = 0, timeout_ms: int = 5000, backend: str = "auto"):
     errors = []
     order = []
     if backend == "d3xx":
+        # Do not bus-reset before the session or D3XX open. On Jetson that
+        # reset breaks EP 0x01 and FT_ReadPipeEx. Reset only to recover.
         prime_ft60x_session(nbytes=16384, timeout_ms=timeout_ms)
         try:
             dev = Ft601D3xx(index=index, timeout_ms=timeout_ms, skip_reset=True)
@@ -504,7 +507,8 @@ def open_ft601(index: int = 0, timeout_ms: int = 5000, backend: str = "auto"):
             errors.append(f"{Ft601D3xx.name} (no extra reset): {exc}")
         try:
             time.sleep(1.0)
-            dev = Ft601D3xx(index=index, timeout_ms=timeout_ms, skip_reset=False)
+            _bus_reset()
+            dev = Ft601D3xx(index=index, timeout_ms=timeout_ms, skip_reset=True)
             print(f"FT601 backend : {dev.name} (after USB reset)")
             return dev
         except (FileNotFoundError, OSError, RuntimeError) as exc:

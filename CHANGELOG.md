@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- Catalog IP sample clock is a wizard-constant pick of the MMCM BUFG (4/8/16 ch → 400/200/100 MHz). Removed the `BUFG → BUFGMUX → BUFGMUX` tree that failed Artix-7 Place 30-120.
+- 4-stage sequential fabric trigger (levels, edges, pulse widths) and circular pre-trigger BRAM (`C_PRETRIG_BRAM`, default 16 RAMB36 / 64 KiB).
+- Host OUT `CFG` / `ARM` / `QUERY` / `ABORT`, CLI wiring, and PulseView `.sr` trigger metadata.
+- Wizard parameters `C_PRETRIG_BRAM` and `C_TRIG_STAGES`.
+- Catalog `component.xml` packages only FT601 timing/impl XDCs. Board `PACKAGE_PIN` maps stay in the repo and are applied at the wrapper top level, avoiding Vivado 2025.2 `IP_Flow 19-395`, `Netlist 29-160`, and multi-board pin conflicts.
+- Pre-trigger freeze math and sequential-trigger pulse compares are pipelined for 200 MHz.
+- Sample dumps no longer trail status words. Status IN is QUERY-only. `ABORT` rearms cleanly for back-to-back captures.
+- FT601 `ft_txe` is consumed from the registered `txe_r` sample, closing the 100 MHz input-to-`lock_idx_r` setup path without changing Lucid DATA-before-WR.
+- Pack4 reset is registered for the 400 MHz / 2.5 ns sample domain.
+- `ftplus_ft601_impl.xdc` uses plain `-quiet` `set_property` statements (no `foreach`).
+- `examples/pt-alpha-catalog-ip/` batch-builds the catalog IP on `xc7a100tfgg484-2` with the shared Pt V2 LED map: 5.00 Hz LED0, lock/armed/triggered, version `1`. SRAM-only program helpers.
+- PT_ALPHA catalog builds use global synthesis so the 36 FT601 `IOBUF` pads survive, and apply FT601 I/O delays in the top-level board XDC.
+- Sequential-trigger `trig_hit` / `trig_index` are registered one cycle so the 200 MHz pulse-width compare no longer drives `trig_index` clock-enable.
+- Capture prefills the requested pre-trigger depth, dumps an exact `window_words` count, and reports `trigger_index` as the buffer-relative sample offset. Host reads that exact size, skips the Jetson USB bus reset on open, and accepts per-stage `--stages-spec`.
+
 ## 0.1.0 — 2026-12-24
 
 Standalone PVLA repository extracted from `greg676/vivado_neorv32`.

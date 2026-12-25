@@ -15,9 +15,13 @@ Do not point the repository at the git root or at `ip/pvla`.
 | `C_NUM_CH` | 8 | 4 / 8 / 16 packing mode; resizes `probe_i` |
 | `C_SAMPLE_MHZ` | 200 | Tracks width: 400 / 200 / 100 for 4 / 8 / 16 |
 | `C_SAMPLE_DIV` | 1 | Extra 1/2/4/8 divider; default keeps 50 Mword/s USB |
-| `C_SAMPLE_CLK_SRC` | Clocking Wizard | 400/200/100 MHz from `ft_clk`, or external `sample_clk` |
+| `C_SAMPLE_CLK_SRC` | Clocking Wizard | 400/200/100 MHz from `ft_clk`, or external `sample_clk`. Width picks the buffered MMCM clock; no BUFGMUX. |
 | `C_INPUT_PATH` | Internal | Fabric probes or external LVCMOS33 pins |
 | `C_DEFAULT_SOURCE` | Counter | Counter / walking-one / BD `probe_i` |
+| `C_PRETRIG_BRAM` | 16 | Circular pre-trigger RAMB36 count, 4–40 (default 64 KiB) |
+| `C_PRETRIG_SAMPLES` | derived | `C_PRETRIG_BRAM * 1024 * (32/C_NUM_CH)` |
+| `C_TRIG_STAGES` | 4 | Sequential hardware trigger stages, 1–4 |
+| `C_DEFAULT_POST` | 2048 | Default post-trigger samples |
 | `C_PAD_MODE` | IOBUF 245 | Bidirectional 245 pads (needed for host OUT) |
 | `C_PHY` | FT601 | STREAM exposes `m_axis_*` instead of FT601 pads |
 | `C_BOARD` | AU_V2 | Ft+ pinout: AU_V2 / PT_V2 / PT_ALPHA |
@@ -58,5 +62,14 @@ Cloud CI cannot run Vivado. Catalog GUI, Connection Automation, and bitstream ge
 ```bash
 python3 ip/pvla/scripts/check_pvla_ip.py
 python3 ip/pvla/scripts/tb_pvla_word_packer.py
+# tb_pvla_samp_clk.v runs from check_pvla_ip.py and make -C sim/la test
 xmllint --noout ip/pvla/component.xml
+```
+
+`component.xml` keeps per-board XDC enablement (`C_BOARD` / `C_INCLUDE_BR_XDC`) and `scopedToRef pvla`. `check_pvla_ip.py` fails if a board pin XDC is missing that enablement.
+
+PT_ALPHA catalog-IP bitstream on `xc7a100tfgg484-2`:
+
+```bash
+vivado -mode batch -source examples/pt-alpha-catalog-ip/tcl/build_pt_alpha_catalog.tcl
 ```
