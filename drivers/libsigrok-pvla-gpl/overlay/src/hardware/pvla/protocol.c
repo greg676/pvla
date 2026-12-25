@@ -43,6 +43,8 @@ struct pvla_d3xx_api {
 	pvla_status (*ClearStreamPipe)(void *h, unsigned char all_w,
 			unsigned char all_r, unsigned char pipe);
 	pvla_status (*AbortPipe)(void *h, unsigned char pipe);
+	pvla_status (*WritePipeEx)(void *h, unsigned char pipe, unsigned char *buf,
+			pvla_dword len, pvla_dword *got, pvla_dword timeout);
 	pvla_status (*ReadPipeEx)(void *h, unsigned char pipe, unsigned char *buf,
 			pvla_dword len, pvla_dword *got, pvla_dword timeout);
 	pvla_status (*ReadPipeAsync)(void *h, unsigned char pipe, unsigned char *buf,
@@ -168,6 +170,7 @@ static int d3xx_bind(struct pvla_d3xx_api *api)
 	PVLA_DLSYM(SetStreamPipe, "FT_SetStreamPipe");
 	PVLA_DLSYM(ClearStreamPipe, "FT_ClearStreamPipe");
 	PVLA_DLSYM(AbortPipe, "FT_AbortPipe");
+	PVLA_DLSYM(WritePipeEx, "FT_WritePipeEx");
 	PVLA_DLSYM(ReadPipeEx, "FT_ReadPipeEx");
 	PVLA_DLSYM(ReadPipeAsync, "FT_ReadPipeAsync");
 	PVLA_DLSYM(GetOverlappedResult, "FT_GetOverlappedResult");
@@ -290,10 +293,11 @@ static void d3xx_release(struct pvla_d3xx *d)
 	if (!d)
 		return;
 	d3xx_drain(d);
-	/* Hung 256 KiB URBs never complete after a 4 KiB FPGA dump. After poll. */
-	if (d3xx_any_active(d) && d->handle && d->api.AbortPipe) {
-		sr_info("D3XX URBs still inflight after drain; AbortPipe then Close.");
+	/* Unwedge IN/OUT after a bounded dump or user Stop. After poll. */
+	if (d->handle && d->api.AbortPipe) {
+		sr_info("D3XX AbortPipe IN/OUT before Close.");
 		d->api.AbortPipe(d->handle, PVLA_PIPE_IN);
+		d->api.AbortPipe(d->handle, PVLA_PIPE_OUT);
 		d3xx_drain(d);
 	}
 	if (d->stream_on && d->handle && d->api.ClearStreamPipe) {
@@ -357,7 +361,6 @@ static int d3xx_open(const struct sr_dev_inst *sdi)
 	struct dev_context *devc = sdi->priv;
 	struct pvla_d3xx *d;
 	pvla_status st;
-	unsigned int i;
 
 	if (devc->d3xx)
 		return SR_OK;
@@ -378,34 +381,15 @@ static int d3xx_open(const struct sr_dev_inst *sdi)
 		g_free(d);
 		return SR_ERR;
 	}
-	/* Infinite IN timeout like FTDI streamer; poll GetOverlappedResult. */
-	d->api.SetPipeTimeout(d->handle, PVLA_PIPE_IN, 0);
-	st = d->api.SetStreamPipe(d->handle, 0, 1, 0, d->chunk_bytes);
-	if (st != PVLA_FT_OK) {
-		sr_err("FT_SetStreamPipe %u bytes failed (%u).",
-		       d->chunk_bytes, (unsigned)st);
-		d3xx_release(d);
-		g_free(d);
-		return SR_ERR;
-	}
-	d->stream_on = 1;
-
-	for (i = 0; i < PVLA_NFLIGHT; i++) {
-		d->urb[i] = g_malloc(d->chunk_bytes);
-		memset(d->ov[i], 0, sizeof(d->ov[i]));
-		if (d->api.InitializeOverlapped(d->handle, d->ov[i]) != PVLA_FT_OK) {
-			sr_err("FT_InitializeOverlapped %u failed.", i);
-			d3xx_release(d);
-			g_free(d);
-			return SR_ERR;
-		}
-		d->ov_inited[i] = 1;
-	}
+	/* Bounded dump: timed WritePipeEx/ReadPipeEx, no stream URBs. */
+	d->api.SetPipeTimeout(d->handle, PVLA_PIPE_OUT, 1000);
+	d->api.SetPipeTimeout(d->handle, PVLA_PIPE_IN, 200);
+	d->stream_on = 0;
 
 	devc->d3xx = d;
 	devc->use_d3xx = 1;
-	sr_info("Opened PVLA via D3XX overlapped IN, %u KiB × %d (OPEN_BY_INDEX 0x%x).",
-		d->chunk_bytes / 1024, PVLA_NFLIGHT, PVLA_FT_OPEN_BY_INDEX);
+	sr_info("Opened PVLA via D3XX sync IN/OUT (OPEN_BY_INDEX 0x%x).",
+		PVLA_FT_OPEN_BY_INDEX);
 	return SR_OK;
 }
 
@@ -491,35 +475,278 @@ SR_PRIV int pvla_dev_close(struct sr_dev_inst *sdi)
 	return SR_OK;
 }
 
-static void check_limit(const struct sr_dev_inst *sdi)
-{
-	struct dev_context *devc = sdi->priv;
+#define PVLA_IN_TIMEOUT_MS	100
+#define PVLA_DUMP_IDLE_US	250000
 
-	/* Never stop here: pvla_acquisition_stop → libusb_cancel_transfer
-	 * from usb_transfer_cb SIGABRT usbi_mutex_lock. usb_poll / d3xx_poll
-	 * stop after the callback returns. */
-	if (devc->limit_samples && devc->samples_sent >= devc->limit_samples)
-		devc->stop_pending = 1;
+static void send_trigger(const struct sr_dev_inst *sdi)
+{
+	struct sr_datafeed_packet packet;
+
+	memset(&packet, 0, sizeof(packet));
+	packet.type = SR_DF_TRIGGER;
+	sr_session_send(sdi, &packet);
 }
 
-static int d3xx_start_async(struct pvla_d3xx *d, unsigned slot)
+static int recipe_path(char *out, size_t out_len)
 {
-	pvla_dword dummy = 0;
-	pvla_status st;
+	const char *env, *xdg, *home;
 
-	st = d->api.ReadPipeAsync(d->handle, PVLA_FIFO_CH0, d->urb[slot],
-				  d->chunk_bytes, &dummy, d->ov[slot]);
-	if (st != PVLA_FT_OK && !d3xx_status_wait(st)) {
-		d->urb_error = 1;
-		sr_err("FT_ReadPipeAsync slot %u status %u (chunk %u).",
-		       slot, (unsigned)st, d->chunk_bytes);
-		return SR_ERR;
+	env = getenv("PVLA_TRIGGER_RECIPE");
+	if (env && env[0]) {
+		snprintf(out, out_len, "%s", env);
+		return 0;
 	}
-	d->active[slot] = 1;
+	xdg = getenv("XDG_DATA_HOME");
+	home = getenv("HOME");
+	if (xdg && xdg[0])
+		snprintf(out, out_len, "%s/pulseview/pvla-trigger-recipe.json", xdg);
+	else if (home && home[0])
+		snprintf(out, out_len, "%s/.local/share/pulseview/pvla-trigger-recipe.json",
+			 home);
+	else
+		return -1;
+	return 0;
+}
+
+static int load_recipe_cfg(struct pvla_cfg *cfg)
+{
+	char path[512];
+	gchar *json = NULL;
+	int used = 0;
+
+	if (recipe_path(path, sizeof(path)) != 0)
+		return 0;
+	if (!g_file_get_contents(path, &json, NULL, NULL) || !json)
+		return 0;
+	pvla_cfg_from_recipe_json(json, cfg, &used);
+	g_free(json);
+	return used;
+}
+
+static int cfg_from_session_trigger(const struct sr_dev_inst *sdi, struct pvla_cfg *cfg)
+{
+	struct sr_trigger *trigger;
+	GSList *ls, *lm;
+	int n = 0;
+
+	if (!sdi->session)
+		return 0;
+	trigger = sr_session_trigger_get(sdi->session);
+	if (!trigger || !trigger->stages)
+		return 0;
+	for (ls = trigger->stages; ls && n < PVLA_WIRE_MAX_STAGES; ls = ls->next) {
+		struct sr_trigger_stage *stage = ls->data;
+		int ch[PVLA_WIRE_CHANNELS];
+		int match[PVLA_WIRE_CHANNELS];
+		int m = 0;
+		int any = 0;
+
+		if (!stage)
+			continue;
+		for (lm = stage->matches; lm && m < PVLA_WIRE_CHANNELS; lm = lm->next) {
+			struct sr_trigger_match *tm = lm->data;
+
+			if (!tm || !tm->match || !tm->channel || !tm->channel->enabled)
+				continue;
+			if (tm->channel->index < 0 ||
+			    tm->channel->index >= PVLA_NUM_CHANNELS)
+				continue;
+			ch[m] = tm->channel->index;
+			match[m] = tm->match;
+			m++;
+			any = 1;
+		}
+		if (!any)
+			continue;
+		if (pvla_stage_from_sr_matches(&cfg->stages[n], ch, match, m) != 0)
+			return -1;
+		n++;
+	}
+	if (n < 1)
+		return 0;
+	cfg->n_stages = n;
+	cfg->immediate = 0;
+	return n;
+}
+
+static void apply_recipe_pulses(struct pvla_cfg *cfg, const struct pvla_cfg *recipe)
+{
+	int i, n;
+
+	if (!cfg || !recipe)
+		return;
+	n = cfg->n_stages;
+	if (n > recipe->n_stages)
+		n = recipe->n_stages;
+	for (i = 0; i < n; i++) {
+		cfg->stages[i].pulse_min = recipe->stages[i].pulse_min;
+		cfg->stages[i].pulse_max = recipe->stages[i].pulse_max;
+	}
+}
+
+static int build_capture_cfg(const struct sr_dev_inst *sdi, struct pvla_cfg *cfg)
+{
+	struct dev_context *devc = sdi->priv;
+	struct pvla_cfg recipe;
+	int recipe_used, trig_n;
+	uint8_t pattern = 0;
+	int i;
+
+	pvla_cfg_clear(cfg);
+	cfg->pct = (int)devc->capture_ratio;
+	pvla_window_from_ratio(devc->limit_samples, cfg->pct,
+			       &cfg->pretrig, &cfg->posttrig);
+
+	pvla_cfg_clear(&recipe);
+	recipe_used = load_recipe_cfg(&recipe);
+	if (recipe_used)
+		cfg->pct = recipe.pct;
+	pvla_window_from_ratio(devc->limit_samples, cfg->pct,
+			       &cfg->pretrig, &cfg->posttrig);
+
+	trig_n = cfg_from_session_trigger(sdi, cfg);
+	if (trig_n < 0)
+		return SR_ERR_ARG;
+	if (trig_n > 0) {
+		if (recipe_used)
+			apply_recipe_pulses(cfg, &recipe);
+	} else if (recipe_used) {
+		cfg->n_stages = recipe.n_stages;
+		cfg->immediate = recipe.immediate;
+		memcpy(cfg->stages, recipe.stages, sizeof(cfg->stages));
+	} else {
+		/* No PulseView trigger and no recipe: fire on the first sample. */
+		cfg->immediate = 1;
+		cfg->n_stages = 0;
+	}
+
+	if (!cfg->immediate) {
+		for (i = 0; i < 8; i++) {
+			if (cfg->stages[0].levels[i] == PVLA_LEVEL_HIGH)
+				pattern |= (uint8_t)(1u << i);
+		}
+	}
+	devc->pretrig = cfg->pretrig;
+	devc->dump_need = pvla_dump_bytes(cfg->pretrig, cfg->posttrig);
+	sr_info("CFG stages=%d immediate=%d pct=%d pre=%u post=%u dump=%u pattern=0x%02x.",
+		cfg->n_stages, cfg->immediate, cfg->pct,
+		cfg->pretrig, cfg->posttrig, devc->dump_need, pattern);
 	return SR_OK;
 }
 
-/* Runs after d3xx_poll returns. Never call pvla_acquisition_stop from poll. */
+static int pvla_usb_write(const struct sr_dev_inst *sdi,
+			  const uint8_t *buf, int len)
+{
+	struct dev_context *devc = sdi->priv;
+	struct sr_usb_dev_inst *usb = sdi->conn;
+	int got = 0, rc;
+
+	if (devc->use_d3xx && devc->d3xx) {
+		pvla_dword xferred = 0;
+		pvla_status st;
+
+		st = devc->d3xx->api.WritePipeEx(devc->d3xx->handle, PVLA_FIFO_CH0,
+						 (unsigned char *)buf, (pvla_dword)len,
+						 &xferred, 1000);
+		if (st != PVLA_FT_OK || (int)xferred != len) {
+			sr_err("FT_WritePipeEx %d bytes status %u got %u.",
+			       len, (unsigned)st, (unsigned)xferred);
+			return SR_ERR;
+		}
+		return SR_OK;
+	}
+	if (!usb || !usb->devhdl)
+		return SR_ERR;
+	if (session_list((struct sr_dev_inst *)sdi, PVLA_PIPE_OUT, (uint32_t)len) != SR_OK)
+		return SR_ERR;
+	rc = libusb_bulk_transfer(usb->devhdl, PVLA_PIPE_OUT,
+				  (unsigned char *)buf, len, &got, 1000);
+	if (rc != 0 || got != len) {
+		sr_err("libusb OUT %d: %s got %d.", len, libusb_error_name(rc), got);
+		return SR_ERR;
+	}
+	return SR_OK;
+}
+
+static int pvla_usb_read(const struct sr_dev_inst *sdi,
+			 uint8_t *buf, int len, int timeout_ms, int *got_out)
+{
+	struct dev_context *devc = sdi->priv;
+	struct sr_usb_dev_inst *usb = sdi->conn;
+	int got = 0, rc;
+
+	if (got_out)
+		*got_out = 0;
+	if (devc->use_d3xx && devc->d3xx) {
+		pvla_dword xferred = 0;
+		pvla_status st;
+
+		st = devc->d3xx->api.ReadPipeEx(devc->d3xx->handle, PVLA_FIFO_CH0,
+						buf, (pvla_dword)len, &xferred,
+						(pvla_dword)timeout_ms);
+		if (xferred && got_out)
+			*got_out = (int)xferred;
+		if (st != PVLA_FT_OK && xferred == 0)
+			return SR_OK;	/* timeout / idle while waiting for trigger */
+		return SR_OK;
+	}
+	if (!usb || !usb->devhdl)
+		return SR_ERR;
+	if (session_list((struct sr_dev_inst *)sdi, PVLA_PIPE_IN, (uint32_t)len) != SR_OK)
+		return SR_ERR;
+	rc = libusb_bulk_transfer(usb->devhdl, PVLA_PIPE_IN, buf, len, &got, timeout_ms);
+	if (got > 0 && got_out)
+		*got_out = got;
+	if (rc == LIBUSB_ERROR_TIMEOUT)
+		return SR_OK;
+	if (rc != 0) {
+		sr_err("libusb IN: %s.", libusb_error_name(rc));
+		return SR_ERR;
+	}
+	return SR_OK;
+}
+
+static int pvla_query_status(const struct sr_dev_inst *sdi, struct pvla_status *st)
+{
+	uint8_t cmd[4];
+	uint8_t raw[PVLA_WIRE_STATUS_BYTES];
+	int got = 0, spins;
+
+	pvla_pack_out_cmd(cmd, PVLA_CMD_QUERY, 0, 0);
+	if (pvla_usb_write(sdi, cmd, 4) != SR_OK)
+		return SR_ERR;
+	memset(raw, 0, sizeof(raw));
+	for (spins = 0; spins < 20 && got < PVLA_WIRE_STATUS_BYTES; spins++) {
+		int n = 0;
+
+		if (pvla_usb_read(sdi, raw + got, PVLA_WIRE_STATUS_BYTES - got,
+				  200, &n) != SR_OK)
+			return SR_ERR;
+		got += n;
+	}
+	if (got < PVLA_WIRE_STATUS_BYTES) {
+		sr_err("QUERY status short read %d.", got);
+		return SR_ERR;
+	}
+	return pvla_unpack_status_bytes(raw, (size_t)got, st) == 0 ? SR_OK : SR_ERR;
+}
+
+static int pvla_send_abort_query(const struct sr_dev_inst *sdi)
+{
+	uint8_t cmd[4];
+	struct pvla_status st;
+
+	pvla_pack_out_cmd(cmd, PVLA_CMD_ABORT, 0, 0);
+	if (pvla_usb_write(sdi, cmd, 4) != SR_OK)
+		sr_warn("ABORT OUT failed.");
+	if (pvla_query_status(sdi, &st) != SR_OK)
+		sr_warn("QUERY after ABORT failed.");
+	else
+		sr_info("ABORT status locked=%d dumped=%d trig=%u.",
+			st.locked, st.dumped, st.trigger_index);
+	return SR_OK;
+}
+
 static int d3xx_deferred_stop(int fd, int revents, void *cb_data)
 {
 	struct sr_dev_inst *sdi = cb_data;
@@ -543,242 +770,120 @@ static void d3xx_schedule_stop(const struct sr_dev_inst *sdi)
 			      d3xx_deferred_stop, (void *)sdi);
 }
 
-static int d3xx_poll(int fd, int revents, void *cb_data)
+static void deliver_capture(const struct sr_dev_inst *sdi, const struct pvla_status *st)
+{
+	struct dev_context *devc = sdi->priv;
+	uint32_t n, idx;
+	int emit_trig = 0;
+
+	if (devc->delivered)
+		return;
+	devc->delivered = 1;
+	n = devc->dump_got;
+	if (devc->limit_samples && n > devc->limit_samples)
+		n = (uint32_t)devc->limit_samples;
+	if (!devc->dump_buf || n == 0)
+		return;
+
+	idx = 0;
+	if (st && (st->locked || st->dumped)) {
+		idx = pvla_clamp_trigger_index(st->trigger_index, n, devc->pretrig);
+		emit_trig = 1;
+	}
+	if (emit_trig && idx > 0)
+		send_logic(sdi, devc->dump_buf, idx);
+	if (emit_trig)
+		send_trigger(sdi);
+	if (!emit_trig || idx < n)
+		send_logic(sdi, devc->dump_buf + (emit_trig ? idx : 0),
+			   emit_trig ? (n - idx) : n);
+}
+
+static int capture_poll(int fd, int revents, void *cb_data)
 {
 	const struct sr_dev_inst *sdi = cb_data;
 	struct dev_context *devc = sdi->priv;
-	struct pvla_d3xx *d;
-	unsigned int i;
-	pvla_dword got;
-	pvla_status st;
+	uint8_t chunk[PVLA_CHUNK_BYTES];
+	int got = 0;
+	int64_t now;
+	struct pvla_status st;
 
 	(void)fd;
 	(void)revents;
 
 	if (!devc->acquisition_running)
 		return TRUE;
-	d = devc->d3xx;
-	if (!d)
-		return FALSE;
-
-	for (i = 0; i < PVLA_NFLIGHT; i++) {
-		if (!d->active[i])
-			continue;
-		got = 0;
-		st = d->api.GetOverlappedResult(d->handle, d->ov[i], &got, 0);
-		if (d3xx_status_wait(st))
-			continue;
-		d->active[i] = 0;
-		if (st == PVLA_FT_OK && got) {
-			send_logic(sdi, d->urb[i], got);
-			check_limit(sdi);
-		} else if (st != PVLA_FT_OK) {
-			d->urb_error = 1;
-			sr_err("FT_GetOverlappedResult slot %u status %u.",
-			       i, (unsigned)st);
-			devc->stop_pending = 1;
-			continue;
-		}
-		if (devc->stop_pending)
-			continue;
-		if (devc->acquisition_running && d3xx_start_async(d, i) != SR_OK) {
-			sr_err("FT_ReadPipeAsync re-queue failed.");
-			devc->stop_pending = 1;
-		}
-	}
-	if (devc->stop_pending)
-		d3xx_schedule_stop(sdi);
-	return TRUE;
-}
-
-static int usb_xfer_index(struct dev_context *devc, struct libusb_transfer *xfer)
-{
-	unsigned int i;
-
-	for (i = 0; i < PVLA_NFLIGHT; i++) {
-		if (devc->transfers[i] == xfer)
-			return (int)i;
-	}
-	return -1;
-}
-
-static void urb_mark_inflight(struct dev_context *devc, int idx)
-{
-	if (idx < 0 || idx >= (int)PVLA_NFLIGHT)
-		return;
-	if (devc->inflight[idx])
-		return;
-	devc->inflight[idx] = 1;
-	devc->submitted++;
-}
-
-static void urb_mark_idle(struct dev_context *devc, int idx)
-{
-	if (idx < 0 || idx >= (int)PVLA_NFLIGHT)
-		return;
-	if (!devc->inflight[idx])
-		return;
-	devc->inflight[idx] = 0;
-	if (devc->submitted)
-		devc->submitted--;
-}
-
-/* After cancel, wait for CANCELLED callbacks. Never call from usb_transfer_cb. */
-static void drain_cancelled_urbs(struct sr_dev_inst *sdi)
-{
-	struct drv_context *drvc;
-	struct dev_context *devc = sdi->priv;
-	struct timeval tv;
-	unsigned int spins = 0;
-
-	if (!sdi->driver || !devc->submitted)
-		return;
-	drvc = sdi->driver->context;
-	if (!drvc || !drvc->sr_ctx)
-		return;
-	while (devc->submitted > 0 && spins++ < 200) {
-		tv.tv_sec = 0;
-		tv.tv_usec = 1000;
-		libusb_handle_events_timeout(drvc->sr_ctx->libusb_ctx, &tv);
-	}
-	if (devc->submitted)
-		sr_warn("drain: %u URB(s) still inflight.", devc->submitted);
-}
-
-static void LIBUSB_CALL usb_transfer_cb(struct libusb_transfer *xfer)
-{
-	struct sr_dev_inst *sdi = xfer->user_data;
-	struct dev_context *devc;
-	int idx, rc;
-
-	if (!sdi)
-		return;
-	devc = sdi->priv;
-	idx = usb_xfer_index(devc, xfer);
-
-	if (xfer->status == LIBUSB_TRANSFER_COMPLETED && xfer->actual_length > 0) {
-		send_logic(sdi, xfer->buffer, (size_t)xfer->actual_length);
-		check_limit(sdi);
-	} else if (xfer->status != LIBUSB_TRANSFER_CANCELLED &&
-		   xfer->status != LIBUSB_TRANSFER_COMPLETED) {
-		sr_dbg("IN URB status %s.", libusb_error_name(xfer->status));
-	}
-
-	/* Never pvla_acquisition_stop / session_list / cancel / free here
-	 * (usbi_mutex_lock SIGABRT). */
-	if (xfer->status == LIBUSB_TRANSFER_CANCELLED) {
-		urb_mark_idle(devc, idx);
-		return;
-	}
-	if (!devc->acquisition_running || devc->stop_pending) {
-		urb_mark_idle(devc, idx);
-		return;
-	}
-
-	if (xfer->status == LIBUSB_TRANSFER_TIMED_OUT) {
-		/* Session still armed; resubmit the same IN. */
-		rc = libusb_submit_transfer(xfer);
-		if (rc != 0) {
-			sr_err("re-submit IN after timeout: %s.",
-			       libusb_error_name(rc));
-			urb_mark_idle(devc, idx);
-			devc->stop_pending = 1;
-		}
-		return;
-	}
-
-	if (xfer->status == LIBUSB_TRANSFER_COMPLETED) {
-		urb_mark_idle(devc, idx);
-		if (idx >= 0)
-			devc->need_session[idx] = 1;
-		return;
-	}
-
-	urb_mark_idle(devc, idx);
-	devc->stop_pending = 1;
-}
-
-static int usb_poll(int fd, int revents, void *cb_data)
-{
-	struct timeval tv = { 0, 0 };
-	const struct sr_dev_inst *sdi = cb_data;
-	struct drv_context *drvc = sdi->driver->context;
-	struct dev_context *devc = sdi->priv;
-	unsigned int i;
-	int rc;
-
-	(void)fd;
-	(void)revents;
-	libusb_handle_events_timeout(drvc->sr_ctx->libusb_ctx, &tv);
-
 	if (devc->stop_pending) {
-		pvla_acquisition_stop((struct sr_dev_inst *)sdi);
+		d3xx_schedule_stop(sdi);
 		return TRUE;
 	}
-	if (!devc->acquisition_running)
-		return TRUE;
 
-	for (i = 0; i < PVLA_NFLIGHT; i++) {
-		if (!devc->need_session[i] || !devc->transfers[i])
-			continue;
-		if (session_list((struct sr_dev_inst *)sdi, PVLA_PIPE_IN,
-				 PVLA_CHUNK_BYTES) != SR_OK) {
+	if (devc->dump_got < devc->dump_need) {
+		uint32_t want = devc->dump_need - devc->dump_got;
+
+		if (want > PVLA_CHUNK_BYTES)
+			want = PVLA_CHUNK_BYTES;
+		if (pvla_usb_read(sdi, chunk, (int)want, PVLA_IN_TIMEOUT_MS, &got) != SR_OK) {
 			devc->stop_pending = 1;
-			break;
+			d3xx_schedule_stop(sdi);
+			return TRUE;
 		}
-		devc->need_session[i] = 0;
-		rc = libusb_submit_transfer(devc->transfers[i]);
-		if (rc != 0) {
-			sr_err("re-submit IN: %s.", libusb_error_name(rc));
-			devc->stop_pending = 1;
-			break;
+		if (got > 0) {
+			if (devc->dump_got + (uint32_t)got > devc->dump_need)
+				got = (int)(devc->dump_need - devc->dump_got);
+			memcpy(devc->dump_buf + devc->dump_got, chunk, (size_t)got);
+			devc->dump_got += (uint32_t)got;
+			devc->last_rx_us = g_get_monotonic_time();
 		}
-		urb_mark_inflight(devc, (int)i);
 	}
-	if (devc->stop_pending)
-		pvla_acquisition_stop((struct sr_dev_inst *)sdi);
+
+	now = g_get_monotonic_time();
+	if (devc->dump_got >= devc->dump_need ||
+	    (devc->dump_got > 0 && devc->last_rx_us &&
+	     (now - devc->last_rx_us) >= PVLA_DUMP_IDLE_US)) {
+		memset(&st, 0, sizeof(st));
+		if (pvla_query_status(sdi, &st) != SR_OK)
+			sr_warn("QUERY after dump failed.");
+		else
+			sr_info("status locked=%d dumped=%d ovf=%u drop=%u trig=%u dump=%u.",
+				st.locked, st.dumped, st.overflow_cnt, st.drop_cnt,
+				st.trigger_index, devc->dump_got);
+		deliver_capture(sdi, &st);
+		devc->stop_pending = 1;
+		d3xx_schedule_stop(sdi);
+	}
 	return TRUE;
 }
 
 SR_PRIV void pvla_abort_acquisition(const struct sr_dev_inst *sdi)
 {
 	struct dev_context *devc = sdi->priv;
-	unsigned int i;
 
 	if (!devc)
 		return;
 	devc->acquisition_running = 0;
-	/* No AbortPipe/FT_Close here. Drain+Close after SR_DF_END, not abort. */
-	for (i = 0; i < PVLA_NFLIGHT; i++) {
-		if (devc->transfers[i] && devc->inflight[i])
-			libusb_cancel_transfer(devc->transfers[i]);
-	}
+	/* FPGA ABORT is sent from acquisition_stop so the FT601 pipe stays clean. */
 }
 
-static void free_usb_urbs(struct dev_context *devc)
+static void free_dump(struct dev_context *devc)
 {
-	unsigned int i;
-
-	for (i = 0; i < PVLA_NFLIGHT; i++) {
-		if (devc->transfers[i]) {
-			libusb_free_transfer(devc->transfers[i]);
-			devc->transfers[i] = NULL;
-		}
-		g_free(devc->usb_buf[i]);
-		devc->usb_buf[i] = NULL;
-		devc->inflight[i] = 0;
-		devc->need_session[i] = 0;
-	}
-	devc->submitted = 0;
+	g_free(devc->dump_buf);
+	devc->dump_buf = NULL;
+	devc->dump_got = 0;
+	devc->dump_need = 0;
 }
 
 SR_PRIV int pvla_acquisition_start(const struct sr_dev_inst *sdi)
 {
 	struct dev_context *devc = sdi->priv;
 	struct drv_context *drvc = sdi->driver->context;
-	struct sr_usb_dev_inst *usb = sdi->conn;
-	unsigned int i;
-	int rc;
+	struct pvla_cfg cfg;
+	struct pvla_status st;
+	uint8_t blob[PVLA_WIRE_CFG_MAX_BYTES];
+	uint8_t arm[4];
+	int nbytes;
+	uint8_t pattern = 0;
+	int i;
 
 	/* PulseView keeps the session after Stop (no close). Re-open D3XX. */
 	if (devc->use_d3xx && !devc->d3xx) {
@@ -793,60 +898,60 @@ SR_PRIV int pvla_acquisition_start(const struct sr_dev_inst *sdi)
 	devc->acquisition_running = 1;
 	devc->stop_pending = 0;
 	devc->stop_scheduled = 0;
-	devc->submitted = 0;
-	memset(devc->need_session, 0, sizeof(devc->need_session));
-	memset(devc->inflight, 0, sizeof(devc->inflight));
-	std_session_send_df_header(sdi);
+	devc->delivered = 0;
+	devc->dump_got = 0;
+	devc->last_rx_us = 0;
+	free_dump(devc);
 
-	if (devc->use_d3xx && devc->d3xx) {
-		for (i = 0; i < PVLA_NFLIGHT; i++) {
-			if (d3xx_start_async(devc->d3xx, i) != SR_OK) {
-				sr_err("FT_ReadPipeAsync start failed on slot %u.", i);
-				/* No AbortPipe: D3XX libusb thread SIGABRT usbi_mutex_lock. */
-				devc->acquisition_running = 0;
-				std_session_send_df_end(sdi);
-				return SR_ERR;
-			}
-		}
-		sr_session_source_add(sdi->session, PVLA_D3XX_POLL_FD, 0, 10,
-				      d3xx_poll, (void *)sdi);
-		return SR_OK;
+	if (build_capture_cfg(sdi, &cfg) != SR_OK) {
+		devc->acquisition_running = 0;
+		return SR_ERR;
+	}
+	devc->dump_buf = g_malloc(devc->dump_need ? devc->dump_need : 4);
+	nbytes = pvla_pack_cfg(blob, sizeof(blob), &cfg);
+	if (nbytes < 0) {
+		sr_err("CFG pack failed.");
+		free_dump(devc);
+		devc->acquisition_running = 0;
+		return SR_ERR;
 	}
 
-	if (!usb || !usb->devhdl) {
-		sr_err("No USB handle for libusb acquire.");
+	std_session_send_df_header(sdi);
+
+	/* Clear a leftover ARM/FILL from a previous Run/Stop. */
+	pvla_send_abort_query(sdi);
+
+	if (pvla_usb_write(sdi, blob, nbytes) != SR_OK) {
+		pvla_send_abort_query(sdi);
+		free_dump(devc);
+		devc->acquisition_running = 0;
+		std_session_send_df_end(sdi);
+		return SR_ERR;
+	}
+	if (pvla_query_status(sdi, &st) != SR_OK)
+		sr_warn("QUERY after CFG failed.");
+
+	if (!cfg.immediate) {
+		for (i = 0; i < 8; i++) {
+			if (cfg.stages[0].levels[i] == PVLA_LEVEL_HIGH)
+				pattern |= (uint8_t)(1u << i);
+		}
+	}
+	pvla_pack_out_cmd(arm, PVLA_CMD_ARM, pattern, cfg.pct);
+	if (pvla_usb_write(sdi, arm, 4) != SR_OK) {
+		pvla_send_abort_query(sdi);
+		free_dump(devc);
 		devc->acquisition_running = 0;
 		std_session_send_df_end(sdi);
 		return SR_ERR;
 	}
 
-	for (i = 0; i < PVLA_NFLIGHT; i++) {
-		if (session_list((struct sr_dev_inst *)sdi, PVLA_PIPE_IN,
-				 PVLA_CHUNK_BYTES) != SR_OK) {
-			pvla_abort_acquisition(sdi);
-			drain_cancelled_urbs((struct sr_dev_inst *)sdi);
-			free_usb_urbs(devc);
-			std_session_send_df_end(sdi);
-			return SR_ERR;
-		}
-		devc->usb_buf[i] = g_malloc(PVLA_CHUNK_BYTES);
-		devc->transfers[i] = libusb_alloc_transfer(0);
-		libusb_fill_bulk_transfer(devc->transfers[i], usb->devhdl,
-					  PVLA_PIPE_IN, devc->usb_buf[i],
-					  PVLA_CHUNK_BYTES, usb_transfer_cb,
-					  (void *)sdi, 1000);
-		rc = libusb_submit_transfer(devc->transfers[i]);
-		if (rc != 0) {
-			sr_err("submit IN: %s.", libusb_error_name(rc));
-			pvla_abort_acquisition(sdi);
-			drain_cancelled_urbs((struct sr_dev_inst *)sdi);
-			free_usb_urbs(devc);
-			std_session_send_df_end(sdi);
-			return SR_ERR;
-		}
-		urb_mark_inflight(devc, (int)i);
+	if (devc->use_d3xx) {
+		sr_session_source_add(sdi->session, PVLA_D3XX_POLL_FD, 0, 10,
+				      capture_poll, (void *)sdi);
+	} else {
+		usb_source_add(sdi->session, drvc->sr_ctx, 50, capture_poll, (void *)sdi);
 	}
-	usb_source_add(sdi->session, drvc->sr_ctx, 100, usb_poll, (void *)sdi);
 	return SR_OK;
 }
 
@@ -858,8 +963,8 @@ SR_PRIV int pvla_acquisition_stop(struct sr_dev_inst *sdi)
 
 	devc->stop_pending = 1;
 	pvla_abort_acquisition(sdi);
-	if (!devc->use_d3xx)
-		drain_cancelled_urbs(sdi);
+	if (was_running && (devc->d3xx || (sdi->conn)))
+		pvla_send_abort_query(sdi);
 	if (was_running && sdi->session) {
 		if (devc->use_d3xx) {
 			sr_session_source_remove(sdi->session, PVLA_D3XX_POLL_FD);
@@ -873,8 +978,7 @@ SR_PRIV int pvla_acquisition_stop(struct sr_dev_inst *sdi)
 	/* After SR_DF_END / session Stopped, before hwdriver cleanup/libusb_exit. */
 	if (devc->use_d3xx && devc->d3xx)
 		d3xx_finish(&devc->d3xx);
-	if (!devc->use_d3xx)
-		free_usb_urbs(devc);
+	free_dump(devc);
 	devc->stop_pending = 0;
 	return SR_OK;
 }

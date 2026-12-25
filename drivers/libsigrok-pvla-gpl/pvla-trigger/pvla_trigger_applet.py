@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Standalone PVLA pattern / decoder trigger applet (no PulseView).
+"""Standalone PVLA pattern / decoder / hardware trigger applet (no PulseView).
 
 One-shot recipe editor. Protocol picker, 8-bit hex+decimal, I2C addr AND data,
-trigger-line percent. No stages 0–7. Host-side match helper.
+trigger-line percent, and 1–4 sequential FPGA stages with pulse-width min/max.
 """
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from pvla_trigger_recipe import (
     DRIVER_PVLA,
     default_recipe,
     load,
+    parse_ch_token,
     parse_u8,
     recipe_path,
     save,
@@ -49,6 +50,17 @@ def _tk_main(driver: str, path: str) -> int:
     par_hex = tk.StringVar(value=rec["parallel"]["value"]["hex"])
     par_dec = tk.StringVar(value=str(rec["parallel"]["value"]["decimal"]))
     line = tk.IntVar(value=rec["trigger_line_pct"])
+    hw_enable = tk.BooleanVar(value=bool(rec.get("hw_enable", True)))
+    n_stages = tk.IntVar(value=max(1, min(4, len(rec.get("hw_stages") or [1]))))
+    stage_ch = []
+    stage_pmin = []
+    stage_pmax = []
+    for i in range(4):
+        src = (rec.get("hw_stages") or [{}])[i] if i < len(rec.get("hw_stages") or []) else {}
+        chs = list(src.get("ch") or ["x"] * 8)
+        stage_ch.append([tk.StringVar(value=chs[j] if j < len(chs) else "x") for j in range(8)])
+        stage_pmin.append(tk.StringVar(value=str(int(src.get("pulse_min") or 0))))
+        stage_pmax.append(tk.StringVar(value=str(int(src.get("pulse_max") or 0))))
     syncing = {"on": False}
 
     def pair_set(hex_var: tk.StringVar, dec_var: tk.StringVar, n: int) -> None:
@@ -92,7 +104,7 @@ def _tk_main(driver: str, path: str) -> int:
     ):
         bind_pair(h, d)
 
-    ttk.Label(root, text="One-shot Run. Match an 8-bit pattern or a stock decoder output.").grid(
+    ttk.Label(root, text="One-shot Run. Native PulseView triggers or 1–4 FPGA stages.").grid(
         row=0, column=0, columnspan=4, sticky="w", padx=8, pady=(8, 4)
     )
     ttk.Label(root, text="Protocol").grid(row=1, column=0, sticky="w", padx=8)
@@ -162,17 +174,46 @@ def _tk_main(driver: str, path: str) -> int:
         pct_lbl.config(text=f"{int(line.get())}%")
 
     line.trace_add("write", on_line)
+    hw = ttk.LabelFrame(root, text="FPGA hardware stages (1–4). Tokens: x 0 1 r f e")
+    hw.grid(row=4, column=0, columnspan=4, sticky="ew", padx=8, pady=4)
+    ttk.Checkbutton(hw, text="Use recipe stages on Run (CFG 0x03)", variable=hw_enable).grid(
+        row=0, column=0, columnspan=4, sticky="w"
+    )
+    ttk.Label(hw, text="Stages").grid(row=1, column=0, sticky="w")
+    ttk.Spinbox(hw, from_=1, to=4, textvariable=n_stages, width=4).grid(row=1, column=1, sticky="w")
+    for s in range(4):
+        ttk.Label(hw, text=f"S{s}").grid(row=2 + s, column=0, sticky="w")
+        for c in range(8):
+            ttk.Combobox(
+                hw, textvariable=stage_ch[s][c], values=("x", "0", "1", "r", "f", "e"),
+                width=3, state="readonly",
+            ).grid(row=2 + s, column=1 + c, padx=1)
+        ttk.Label(hw, text="pmin").grid(row=2 + s, column=9)
+        ttk.Entry(hw, textvariable=stage_pmin[s], width=6).grid(row=2 + s, column=10)
+        ttk.Label(hw, text="pmax").grid(row=2 + s, column=11)
+        ttk.Entry(hw, textvariable=stage_pmax[s], width=6).grid(row=2 + s, column=12)
+
     ttk.Label(
         root,
-        text="One-shot (existing Run). Host match. FPGA pattern unit is not in SRAM 7c6dceb.",
-    ).grid(row=4, column=0, columnspan=4, sticky="w", padx=8, pady=4)
+        text="PulseView channel triggers still map in the pvla driver. Decoder match stays host-side.",
+    ).grid(row=5, column=0, columnspan=4, sticky="w", padx=8, pady=4)
 
     def collect() -> dict:
+        stages = []
+        n = max(1, min(4, int(n_stages.get())))
+        for s in range(n):
+            stages.append({
+                "ch": [parse_ch_token(stage_ch[s][c].get()) for c in range(8)],
+                "pulse_min": int(stage_pmin[s].get() or 0),
+                "pulse_max": int(stage_pmax[s].get() or 0),
+            })
         return validate(
             {
                 "protocol": proto.get(),
                 "trigger_line_pct": int(line.get()),
                 "pattern": {"hex": hex_s.get()},
+                "hw_enable": bool(hw_enable.get()),
+                "hw_stages": stages,
                 "i2c": {
                     "address": {"hex": i2c_addr_hex.get()},
                     "data": {"hex": i2c_data_hex.get()},
@@ -193,10 +234,10 @@ def _tk_main(driver: str, path: str) -> int:
         root.destroy()
 
     ttk.Button(root, text="Save recipe", command=on_save).grid(
-        row=5, column=0, padx=8, pady=8, sticky="w"
+        row=6, column=0, padx=8, pady=8, sticky="w"
     )
     ttk.Button(root, text="Cancel", command=root.destroy).grid(
-        row=5, column=1, padx=8, pady=8, sticky="w"
+        row=6, column=1, padx=8, pady=8, sticky="w"
     )
     root.mainloop()
     return 0
@@ -224,8 +265,20 @@ def main(argv: list[str] | None = None) -> int:
         assert rec["pattern"]["value"] == 0x54
         assert rec["pattern"]["hex"] == "0x54"
         assert rec["pattern"]["decimal"] == 84
-        assert rec["fpga"]["pattern_unit"] is False
-        assert "stages" not in rec
+        assert rec["fpga"]["pattern_unit"] is True
+        assert rec["fpga"]["out_cmd"] is True
+        assert rec["hw_enable"] is True
+        assert len(rec["hw_stages"]) == 1
+        four = validate({
+            "hw_stages": [
+                {"ch": "rxxxxxxx", "pulse_min": 0, "pulse_max": 0},
+                {"ch": "x1xxxxxx", "pulse_min": 3, "pulse_max": 8},
+                {"ch": "xxfxxxxx"},
+                {"ch": "xxxe xxxx".replace(" ", ""), "pulse_min": 2},
+            ]
+        })
+        assert len(four["hw_stages"]) == 4
+        assert four["hw_stages"][1]["pulse_min"] == 3
         assert parse_u8("0x54") == 84
         assert parse_u8("54") == 54
         assert parse_u8("84") == 84
