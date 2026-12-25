@@ -3,6 +3,9 @@
 # Not the old 1.4 ns number that missed WNS on Au+Ft+.
 
 # Board clk (if present at the wrapper) is independent of ft_clk.
+# Sample clock is the wizard-selected MMCM BUFG (100/200/400 MHz).
+# Vivado infers those generated clocks from MMCME2_ADV. Do not insert
+# BUFGMUX after the clk_wiz BUFGs (7-series Place 30-120).
 set_clock_groups -asynchronous -quiet \
     -group [get_clocks -quiet -include_generated_clocks clk] \
     -group [get_clocks -quiet -include_generated_clocks ft_clk]

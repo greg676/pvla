@@ -15,7 +15,7 @@ Do not point the repository at the git root or at `ip/pvla`.
 | `C_NUM_CH` | 8 | 4 / 8 / 16 packing mode; resizes `probe_i` |
 | `C_SAMPLE_MHZ` | 200 | Tracks width: 400 / 200 / 100 for 4 / 8 / 16 |
 | `C_SAMPLE_DIV` | 1 | Extra 1/2/4/8 divider; default keeps 50 Mword/s USB |
-| `C_SAMPLE_CLK_SRC` | Clocking Wizard | 400/200/100 MHz from `ft_clk`, or external `sample_clk` |
+| `C_SAMPLE_CLK_SRC` | Clocking Wizard | 400/200/100 MHz from `ft_clk`, or external `sample_clk`. Width picks the buffered MMCM clock; no BUFGMUX. |
 | `C_INPUT_PATH` | Internal | Fabric probes or external LVCMOS33 pins |
 | `C_DEFAULT_SOURCE` | Counter | Counter / walking-one / BD `probe_i` |
 | `C_PAD_MODE` | IOBUF 245 | Bidirectional 245 pads (needed for host OUT) |
@@ -58,5 +58,6 @@ Cloud CI cannot run Vivado. Catalog GUI, Connection Automation, and bitstream ge
 ```bash
 python3 ip/pvla/scripts/check_pvla_ip.py
 python3 ip/pvla/scripts/tb_pvla_word_packer.py
+# tb_pvla_samp_clk.v runs from check_pvla_ip.py and make -C sim/la test
 xmllint --noout ip/pvla/component.xml
 ```

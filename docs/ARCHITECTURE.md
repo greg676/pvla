@@ -35,7 +35,7 @@ probe_i[C_NUM_CH-1:0]
 | 8 | 4 | 200 MHz |
 | 16 | 2 | 100 MHz |
 
-All three packers are instantiated; the width mux selects one. Sample clocks come from an MMCM wrapper (`pvla_clk_wiz`) fed by `ft_clk`. FT601 DATA stays at 100 MHz.
+All three packers are instantiated; the width mux selects one. Sample clocks come from an MMCM wrapper (`pvla_clk_wiz`) fed by `ft_clk`. The wizard `C_NUM_CH` picks the already-buffered 400/200/100 MHz MMCM output (`pvla_samp_clk`). That keeps the Artix-7 clock tree at MMCM → BUFG and avoids the `BUFG → BUFGMUX → BUFGMUX` cascade that fails Place 30-120. FT601 DATA stays at 100 MHz.
 
 ## Trigger and stop
 

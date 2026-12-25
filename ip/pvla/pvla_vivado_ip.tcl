@@ -33,6 +33,7 @@ set file_list [list \
   [file join $ip_dir hdl/la_pattern_cmp.v] \
   [file join $ip_dir hdl/pvla_word_packer.v] \
   [file join $ip_dir hdl/pvla_clk_wiz.v] \
+  [file join $ip_dir hdl/pvla_samp_clk.v] \
   [file join $ip_dir hdl/pvla_internal_src.v] \
   [file join $ip_dir hdl/pvla_axi_lite.v] \
   [file join $ip_dir hdl/pvla_capture.v] \
@@ -269,7 +270,7 @@ proc setup_ip_gui {} {
     ipgui::add_param -name $n -component [ipx::current_core] -parent $g
   }
   ipgui::add_static_text -name {RateMath} -component [ipx::current_core] -parent $g \
-    -text {Clocking Wizard from ft_clk (7 outs, enables): clk_out1/2/3 = 100/200/400 MHz for 16/8/4 ch. BUFGMUX tree picks the nibble/byte/halfword clock. usb_Mword/s = C_SAMPLE_MHZ / (32/C_NUM_CH) / C_SAMPLE_DIV. Default div=1 -> 50 Mword/s USB.}
+    -text {Clocking Wizard from ft_clk (7 outs, enables): clk_out1/2/3 = 100/200/400 MHz for 16/8/4 ch. Wizard C_NUM_CH picks the already-buffered MMCM clock (no BUFGMUX cascade). usb_Mword/s = C_SAMPLE_MHZ / (32/C_NUM_CH) / C_SAMPLE_DIV. Default div=1 -> 50 Mword/s USB.}
   set_param_properties C_SAMPLE_CLK_SRC {Sample clock} {Clocking Wizard from ft_clk (400/200/100 MHz for 4/8/16 ch, 7 outs with enables) or external sample_clk.}
   set_param_properties C_SAMPLE_MHZ {Advertised sample rate} {Safe set: 400/200/100 MS/s for 4/8/16 ch = 50 Mword/s USB. Not 800/400/200.} {} {$C_NUM_CH == 4 ? 400 : ($C_NUM_CH == 16 ? 100 : 200)}
   set_param_properties C_SAMPLE_DIV {Sample divider} {Extra 1/2/4/8 from the advertised rate. Default 1 keeps 50 Mword/s USB.}
@@ -313,7 +314,7 @@ catch {
 #   CONFIG.PRIM_IN_FREQ 100.000  CONFIG.PRIMITIVE MMCM
 
 set_property previous_version_for_upgrade greg676:user:pvla:1.0 [ipx::current_core]
-set_property core_revision 15 [ipx::current_core]
+set_property core_revision 16 [ipx::current_core]
 
 ipx::create_xgui_files [ipx::current_core]
 ipx::update_checksums [ipx::current_core]
