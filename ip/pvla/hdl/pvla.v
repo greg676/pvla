@@ -18,7 +18,9 @@ module pvla #(
     parameter integer C_SAMPLE_CLK_SRC  = 0,
     parameter integer C_INPUT_PATH      = 0,
     parameter integer C_PAD_MODE        = 0,
-    parameter integer C_PRETRIG_SAMPLES = 4096,
+    parameter integer C_PRETRIG_SAMPLES = 65536,
+    parameter integer C_PRETRIG_BRAM    = 16,
+    parameter integer C_TRIG_STAGES     = 4,
     parameter integer C_DEFAULT_POST    = 2048,
     parameter integer C_PHY             = 0,
     parameter integer C_BOARD           = 2,
@@ -248,6 +250,8 @@ module pvla #(
         .C_INPUT_PATH      (C_INPUT_PATH),
         .C_PAD_MODE        (C_PAD_MODE),
         .C_PRETRIG_SAMPLES (C_PRETRIG_SAMPLES),
+        .C_PRETRIG_BRAM    (C_PRETRIG_BRAM),
+        .C_TRIG_STAGES     (C_TRIG_STAGES),
         .C_DEFAULT_POST    (C_DEFAULT_POST),
         .C_DEFAULT_SOURCE  (C_DEFAULT_SOURCE[1:0])
     ) u_cap (

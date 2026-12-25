@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- 4-stage sequential fabric trigger (levels, edges, pulse widths) and circular pre-trigger BRAM (`C_PRETRIG_BRAM`, default 16 RAMB36 / 64 KiB).
+- Host OUT `CFG` / `ARM` / `QUERY` / `ABORT`, CLI wiring, and PulseView `.sr` trigger metadata.
+- Wizard parameters `C_PRETRIG_BRAM` and `C_TRIG_STAGES`. Clock-rate mux untouched.
+
 ## 0.1.0 — 2026-12-24
 
 Standalone PVLA repository extracted from `greg676/vivado_neorv32`.

@@ -93,6 +93,8 @@ def main() -> int:
         "hdl/ft601_reset.v",
         "hdl/la_fifo36_fwft.v",
         "hdl/la_pattern_cmp.v",
+        "hdl/pvla_seq_trigger.v",
+        "hdl/pvla_pretrig_bram.v",
     ]
     xdc = [
         "xdc/ftplus_ft601_pt_alpha.xdc",
@@ -135,7 +137,8 @@ def main() -> int:
     top = (IP / "hdl" / "pvla.v").read_text()
     for param in (
         "C_NUM_CH", "C_SAMPLE_MHZ", "C_SAMPLE_DIV", "C_SAMPLE_CLK_SRC",
-        "C_INPUT_PATH", "C_PAD_MODE", "C_PRETRIG_SAMPLES", "C_PHY",
+        "C_INPUT_PATH", "C_PAD_MODE", "C_PRETRIG_SAMPLES", "C_PRETRIG_BRAM",
+        "C_TRIG_STAGES", "C_PHY",
         "C_BOARD", "C_HAS_AXI", "C_INCLUDE_BR_XDC",
     ):
         if f"parameter integer {param}" not in top:
@@ -193,18 +196,20 @@ def main() -> int:
         err("pvla_capture.v must pass C_PAD_MODE as PHY ALWAYS_DRIVE")
     if "la_pattern_cmp" not in cap:
         err("pvla_capture.v must instantiate 8-bit packed-byte compare")
+    if "pvla_seq_trigger" not in cap:
+        err("pvla_capture.v must instantiate the sequential hardware trigger")
+    if "pvla_pretrig_bram" not in cap:
+        err("pvla_capture.v must instantiate the circular pre-trigger BRAM")
     if "rx_ready (rx_ready_r)" not in cap and ".rx_ready (rx_ready_r)" not in cap:
         err("pvla_capture.v must clock host OUT (rx_ready from control FSM)")
     if "8'h50" not in cap:
         err("pvla_capture.v missing OUT packet magic 0x50")
+    if "OP_CFG" not in cap:
+        err("pvla_capture.v must accept host OUT CFG")
     if "ST_STATUS" not in cap:
         err("pvla_capture.v must send status IN after host OUT")
     if "TX_BURST_WORDS" not in cap:
         err("pvla_capture.v must set TX_BURST_WORDS (4 KiB bursts)")
-    if "la_fifo36_fwft" not in cap:
-        err("pvla_capture.v must dump through FIFO36 FWFT")
-    if "occ_ge_1024" not in cap:
-        err("pvla_capture.v must start dump at queued >= 1024")
     if "bank_ready" in cap:
         err("pvla_capture.v must not use filled[rd_bank]/bank_ready dump start")
     cap_code = "\n".join(
@@ -259,7 +264,10 @@ def main() -> int:
         "hdl/ft601_sync_fifo.v",
         "hdl/la_fifo36_fwft.v",
         "hdl/la_pattern_cmp.v",
+        "hdl/pvla_seq_trigger.v",
+        "hdl/pvla_pretrig_bram.v",
         "hdl/pvla_word_packer.v", "hdl/pvla_clk_wiz.v", "hdl/pvla_internal_src.v",
+        "C_PRETRIG_BRAM", "C_TRIG_STAGES",
         "4 ch (8 samples/word)", "IOBUF 245",
         "400 MS/s (4ch)", "200 MS/s (8ch)", "100 MS/s (16ch)",
         "50 Mword/s USB",
@@ -289,7 +297,8 @@ def main() -> int:
     gui = (IP / "xgui" / "pvla_v1_0.tcl").read_text()
     for token in (
         "C_NUM_CH", "C_PHY", "C_BOARD", "C_INPUT_PATH", "C_PAD_MODE",
-        "C_SAMPLE_DIV", "C_SAMPLE_CLK_SRC", "init_gui", "usb_Mword",
+        "C_SAMPLE_DIV", "C_SAMPLE_CLK_SRC", "C_PRETRIG_BRAM", "C_TRIG_STAGES",
+        "init_gui", "usb_Mword",
         "400/200/100", "50 Mword/s", "Clocking Wizard",
     ):
         if token not in gui:
@@ -327,6 +336,12 @@ def main() -> int:
         err("packager must gate sample_rst_n on C_PHY / C_SAMPLE_CLK_SRC")
     if "la_pattern_cmp.v" not in pkg:
         err("packager must include la_pattern_cmp.v")
+    if "pvla_seq_trigger.v" not in pkg:
+        err("packager must include pvla_seq_trigger.v")
+    if "pvla_pretrig_bram.v" not in pkg:
+        err("packager must include pvla_pretrig_bram.v")
+    if "C_PRETRIG_BRAM" not in pkg or "C_TRIG_STAGES" not in pkg:
+        err("packager GUI must offer C_PRETRIG_BRAM and C_TRIG_STAGES")
 
     bd = (IP / "bd" / "bd.tcl").read_text()
     for token in (

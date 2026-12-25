@@ -6,7 +6,7 @@ MIT tools live in `host/`. GPL PulseView integration lives in `drivers/libsigrok
 
 ```bash
 python3 host/ft601-capture/ft601_capture.py --self-test
-python3 host/ft601-capture/ft601_capture.py --arm --pattern-byte 0x54 --sr capture.sr
+python3 host/ft601-capture/ft601_capture.py --arm --pattern-byte 0x54 --stages 4 --pretrig 16384 --posttrig 2048 --sr capture.sr
 ```
 
 `--sr` writes a sigrok v2 session PulseView can open. Stock UART / I2C / SPI / Parallel decoders then run on that file.
