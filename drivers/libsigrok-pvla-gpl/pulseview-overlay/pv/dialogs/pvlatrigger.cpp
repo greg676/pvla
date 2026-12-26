@@ -14,6 +14,8 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPushButton>
+#include <QShowEvent>
 #include <QSlider>
 #include <QSpinBox>
 #include <QStackedWidget>
@@ -99,6 +101,8 @@ int u8_from_json(const QJsonValue &v, int fallback)
 
 PvlaTrigger::PvlaTrigger(QWidget *parent) :
 	QDialog(parent),
+	recipe_status_(new QLabel(this)),
+	clear_recipe_btn_(new QPushButton(tr("Clear / Disable recipe (use normal PulseView triggers)"), this)),
 	protocol_(new QComboBox(this)),
 	pages_(new QStackedWidget(this)),
 	pat_hex_(new QLineEdit(this)),
@@ -186,7 +190,10 @@ PvlaTrigger::PvlaTrigger(QWidget *parent) :
 	n_stages_->setRange(1, 4);
 	n_stages_->setValue(1);
 
+	recipe_status_->setWordWrap(true);
 	QFormLayout *form = new QFormLayout;
+	form->addRow(tr("Recipe status"), recipe_status_);
+	form->addRow(clear_recipe_btn_);
 	form->addRow(tr("Protocol"), protocol_);
 	form->addRow(pages_);
 	QHBoxLayout *line_row = new QHBoxLayout;
@@ -215,6 +222,7 @@ PvlaTrigger::PvlaTrigger(QWidget *parent) :
 	QDialogButtonBox *box = new QDialogButtonBox(
 		QDialogButtonBox::Save | QDialogButtonBox::Close, this);
 	connect(box, &QDialogButtonBox::accepted, this, &PvlaTrigger::save_recipe);
+	connect(clear_recipe_btn_, &QPushButton::clicked, this, &PvlaTrigger::clear_recipe);
 	connect(box, &QDialogButtonBox::rejected, this, &QDialog::close);
 	connect(protocol_, QOverload<int>::of(&QComboBox::currentIndexChanged),
 		this, &PvlaTrigger::on_protocol_changed);
@@ -247,6 +255,7 @@ PvlaTrigger::PvlaTrigger(QWidget *parent) :
 	set_pair(uart_hex_, uart_dec_, 0x54);
 	set_pair(par_hex_, par_dec_, 0x54);
 	load_recipe();
+	update_recipe_status();
 }
 
 void PvlaTrigger::on_protocol_changed(int index)
@@ -445,7 +454,38 @@ void PvlaTrigger::save_recipe()
 		return;
 	}
 	f.write(QJsonDocument(o).toJson());
+	update_recipe_status();
 	close();
+}
+
+void PvlaTrigger::clear_recipe()
+{
+	const QString path = recipe_path();
+	if (QFile::exists(path) && !QFile::remove(path)) {
+		QMessageBox::warning(this, tr("PVLA trigger"),
+			tr("Could not remove %1").arg(path));
+		return;
+	}
+	update_recipe_status();
+}
+
+void PvlaTrigger::update_recipe_status()
+{
+	const bool active = QFile::exists(recipe_path());
+	if (active) {
+		recipe_status_->setText(tr("<b>ACTIVE</b> — saved recipe is in effect on Run."));
+		recipe_status_->setStyleSheet(QStringLiteral("color: #1b5e20;"));
+	} else {
+		recipe_status_->setText(tr("<b>DISABLED</b> — using normal PulseView D0–D15 triggers and Capture ratio."));
+		recipe_status_->setStyleSheet(QStringLiteral("color: #555555;"));
+	}
+	clear_recipe_btn_->setEnabled(active);
+}
+
+void PvlaTrigger::showEvent(QShowEvent *event)
+{
+	QDialog::showEvent(event);
+	update_recipe_status();
 }
 
 } // namespace dialogs

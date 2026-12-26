@@ -6,6 +6,7 @@
 #include <QDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPushButton>
 #include <QSlider>
 #include <QSpinBox>
 #include <QStackedWidget>
@@ -27,13 +28,18 @@ private Q_SLOTS:
 	void on_protocol_changed(int index);
 	void on_ratio_changed(int value);
 	void save_recipe();
+	void clear_recipe();
 
 private:
 	void load_recipe();
+	void update_recipe_status();
+	void showEvent(QShowEvent *event) override;
 	void sync_hex_dec(QLineEdit *hex, QLineEdit *dec, bool from_hex);
 	static int parse_u8(const QString &text, bool *ok);
 	QString recipe_path() const;
 
+	QLabel *recipe_status_;
+	QPushButton *clear_recipe_btn_;
 	QComboBox *protocol_;
 	QStackedWidget *pages_;
 	QLineEdit *pat_hex_;

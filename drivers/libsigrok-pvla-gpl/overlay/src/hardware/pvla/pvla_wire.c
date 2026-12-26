@@ -153,6 +153,8 @@ int pvla_pack_cfg(uint8_t *out, size_t out_len, const struct pvla_cfg *cfg)
 
 	words[0] = PVLA_CMD_CFG
 		| ((uint32_t)pct << 8)
+		| (((uint32_t)cfg->width_mode & 0x3u) << 16)
+		| (((uint32_t)cfg->rate_div & 0x3u) << 18)
 		| ((immediate ? 1u : 0u) << 20)
 		| (((uint32_t)n & 0x7u) << 21)
 		| ((uint32_t)PVLA_CMD_MAGIC << 24);
@@ -226,21 +228,78 @@ int pvla_unpack_status_bytes(const uint8_t *buf, size_t len, struct pvla_status 
 	return pvla_unpack_status_words(words, n, st);
 }
 
-void pvla_window_from_ratio(uint64_t limit_samples, int pct,
-			    uint32_t *pretrig, uint32_t *posttrig)
+int pvla_unpack_cfg_mode(uint32_t word, int *width_mode, int *rate_div)
+{
+	if (((word >> 24) & 0xffu) != PVLA_CMD_MAGIC)
+		return -1;
+	if ((word & 0xffu) != PVLA_CMD_CFG)
+		return -1;
+	if (width_mode)
+		*width_mode = (int)((word >> 16) & 0x3u);
+	if (rate_div)
+		*rate_div = (int)((word >> 18) & 0x3u);
+	return 0;
+}
+
+uint32_t pvla_spw_for_width(int width_mode)
+{
+	if (width_mode == PVLA_WIDTH_4)
+		return 8u;
+	if (width_mode == PVLA_WIDTH_16)
+		return 2u;
+	return 4u;
+}
+
+uint32_t pvla_max_samples_for_width(int width_mode)
+{
+	return PVLA_BRAM_WORDS * pvla_spw_for_width(width_mode);
+}
+
+void pvla_mode_for_samplerate(uint64_t samplerate_hz, int *width_mode, int *rate_div)
+{
+	int wm = PVLA_WIDTH_8;
+	int rd = 0;
+
+	if (samplerate_hz >= 400000000ULL) {
+		wm = PVLA_WIDTH_4;
+		rd = 0;
+	} else if (samplerate_hz >= 200000000ULL) {
+		wm = PVLA_WIDTH_8;
+		rd = 0;
+	} else if (samplerate_hz >= 100000000ULL) {
+		wm = PVLA_WIDTH_16;
+		rd = 0;
+	} else if (samplerate_hz >= 50000000ULL) {
+		wm = PVLA_WIDTH_16;
+		rd = 1;
+	} else if (samplerate_hz >= 25000000ULL) {
+		wm = PVLA_WIDTH_16;
+		rd = 2;
+	} else {
+		wm = PVLA_WIDTH_16;
+		rd = 3;
+	}
+	if (width_mode)
+		*width_mode = wm;
+	if (rate_div)
+		*rate_div = rd;
+}
+
+void pvla_window_from_ratio_mode(uint64_t limit_samples, int pct, int width_mode,
+				 uint32_t *pretrig, uint32_t *posttrig)
 {
 	uint64_t window, pre, post;
+	uint32_t max_samp = pvla_max_samples_for_width(width_mode);
 
 	pct = clamp_pct(pct);
 	window = limit_samples ? limit_samples : PVLA_DEFAULT_WINDOW;
 	if (window < 4)
 		window = 4;
-	if (window > PVLA_BRAM_SAMPLES)
-		window = PVLA_BRAM_SAMPLES;
+	if (window > max_samp)
+		window = max_samp;
 	pre = window * (uint64_t)pct / 100u;
 	if (pre >= window)
 		pre = window - 1;
-	/* Dump window is pre + trigger sample + post, matching the CLI. */
 	post = (window > pre + 1) ? (window - pre - 1) : 0;
 	if (pretrig)
 		*pretrig = (uint32_t)pre;
@@ -248,13 +307,48 @@ void pvla_window_from_ratio(uint64_t limit_samples, int pct,
 		*posttrig = (uint32_t)post;
 }
 
-uint32_t pvla_dump_bytes(uint32_t pretrig, uint32_t posttrig)
+void pvla_window_from_ratio(uint64_t limit_samples, int pct,
+			    uint32_t *pretrig, uint32_t *posttrig)
 {
-	uint32_t pre_words = pretrig / PVLA_WIRE_SPW;
-	uint32_t post_words = (posttrig + PVLA_WIRE_SPW - 1u) / PVLA_WIRE_SPW;
+	pvla_window_from_ratio_mode(limit_samples, pct, PVLA_WIDTH_8, pretrig, posttrig);
+}
+
+uint32_t pvla_dump_bytes_mode(uint32_t pretrig, uint32_t posttrig, int width_mode)
+{
+	uint32_t spw = pvla_spw_for_width(width_mode);
+	uint32_t pre_words = pretrig / spw;
+	uint32_t post_words = (posttrig + spw - 1u) / spw;
 	uint32_t window_words = pre_words + 1u + post_words;
 
 	return window_words * 4u;
+}
+
+uint32_t pvla_dump_bytes(uint32_t pretrig, uint32_t posttrig)
+{
+	return pvla_dump_bytes_mode(pretrig, posttrig, PVLA_WIDTH_8);
+}
+
+size_t pvla_unpack_samples_u16(const uint8_t *raw, size_t raw_bytes, int width_mode,
+			       uint16_t *out, size_t max_samples)
+{
+	size_t i, n = 0;
+
+	if (!raw || !out || max_samples == 0)
+		return 0;
+	if (width_mode == PVLA_WIDTH_4) {
+		for (i = 0; i < raw_bytes && n < max_samples; i++) {
+			out[n++] = (uint16_t)(raw[i] & 0x0fu);
+			if (n < max_samples)
+				out[n++] = (uint16_t)((raw[i] >> 4) & 0x0fu);
+		}
+	} else if (width_mode == PVLA_WIDTH_16) {
+		for (i = 0; i + 1 < raw_bytes && n < max_samples; i += 2)
+			out[n++] = (uint16_t)raw[i] | ((uint16_t)raw[i + 1] << 8);
+	} else {
+		for (i = 0; i < raw_bytes && n < max_samples; i++)
+			out[n++] = (uint16_t)raw[i];
+	}
+	return n;
 }
 
 uint32_t pvla_clamp_trigger_index(uint32_t hw_index, uint32_t n_samples,
