@@ -48,6 +48,9 @@ fi
 cp -a "$OVERLAY/icons/." "$SRC/icons/"
 cp -a "$OVERLAY/pv/dialogs/pvlatrigger.cpp" "$SRC/pv/dialogs/"
 cp -a "$OVERLAY/pv/dialogs/pvlatrigger.hpp" "$SRC/pv/dialogs/"
+# Ubuntu 24.04 / gcc 13 / glib 2.80: stock 0.4.2 tarball does not build without these.
+( cd "$SRC" && patch -p1 < "$OVERLAY/patches/pulseview-${PV_VER}-c-linkage.patch" )
+( cd "$SRC" && patch -p1 < "$OVERLAY/patches/pulseview-${PV_VER}-qt5-forcesign.patch" )
 ( cd "$SRC" && patch -p1 < "$OVERLAY/patches/pulseview-${PV_VER}-pvla-gui.patch" )
 
 export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"

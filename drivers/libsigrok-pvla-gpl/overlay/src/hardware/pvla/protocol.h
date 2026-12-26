@@ -59,9 +59,14 @@ struct dev_context {
 	int use_d3xx;
 	int delivered;
 	uint32_t dump_need;
+	uint32_t dump_wire;	/* dump_need rounded up to a 4 KiB FT601 block (includes pad) */
 	uint32_t dump_got;
 	uint32_t pretrig;
 	uint8_t *dump_buf;
+	/* Tail of a 4 KiB D3XX IN read not yet consumed by the caller. */
+	uint8_t rx_buf[PVLA_CHUNK_BYTES];
+	uint32_t rx_len;
+	uint32_t rx_off;
 	int64_t last_rx_us;
 
 	/* libusb acquire (IF0 session + IF1 bulk IN). */

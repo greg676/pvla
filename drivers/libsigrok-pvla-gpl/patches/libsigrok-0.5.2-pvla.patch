@@ -21,7 +21,7 @@
  SR_DRIVER([Rohde&Schwarz SME-0x], [rohde-schwarz-sme-0x], [serial_comm])
 --- a/Makefile.am
 +++ b/Makefile.am
-@@ -507,6 +507,26 @@
+@@ -507,6 +507,28 @@
  	src/hardware/pipistrello-ols/protocol.c \
  	src/hardware/pipistrello-ols/api.c
  endif

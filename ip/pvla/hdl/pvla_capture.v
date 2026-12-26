@@ -95,6 +95,7 @@ module pvla_capture #(
     localparam [2:0] ST_FILL   = 3'd2;
     localparam [2:0] ST_DUMP   = 3'd3;
     localparam [2:0] ST_STATUS = 3'd4;
+    localparam [2:0] ST_PAD    = 3'd5;
 
     // ── command / source (sample domain) ─────────────────────────
     reg [1:0]  source_r;
@@ -463,6 +464,8 @@ module pvla_capture #(
     wire [31:0] phy_rx_data;
     wire [3:0]  phy_rx_be;
     wire        tx_ready;
+    wire        tx_flush = ft_bidir && (pkt_st == ST_PAD);
+    wire        tx_aligned;
     reg         rx_ready_r;
     reg  [2:0]  pkt_st;
     reg         dumping;
@@ -712,8 +715,8 @@ module pvla_capture #(
                                     dumping    <= 1'b0;
                                     dump_req   <= 1'b0;
                                     dumped_r   <= 1'b1;
-                                    rx_ready_r <= 1'b1;
-                                    pkt_st     <= ST_IDLE;
+                                    rx_ready_r <= 1'b0;
+                                    pkt_st     <= ST_PAD;
                                 end else
                                     dump_left <= dump_left - 32'd1;
                             end
@@ -726,9 +729,19 @@ module pvla_capture #(
                             if (stat_idx != 2'd3)
                                 stat_idx <= stat_idx + 2'd1;
                             else begin
-                                rx_ready_r <= 1'b1;
-                                pkt_st     <= ST_IDLE;
+                                rx_ready_r <= 1'b0;
+                                pkt_st     <= ST_PAD;
                             end
+                        end
+                    end
+                    ST_PAD: begin
+                        // Write zero words until the FT601 4 KiB IN buffer is
+                        // full, so short tails reach the host.
+                        rx_ready_r <= 1'b0;
+                        dumping    <= 1'b0;
+                        if (tx_aligned) begin
+                            rx_ready_r <= 1'b1;
+                            pkt_st     <= ST_IDLE;
                         end
                     end
                     default: pkt_st <= ST_IDLE;
@@ -779,7 +792,9 @@ module pvla_capture #(
                 .tx_data  (phy_tx_data),
                 .tx_be    (4'hF),
                 .tx_valid (phy_tx_valid),
-                .tx_ready (tx_ready)
+                .tx_ready (tx_ready),
+                .tx_flush (tx_flush),
+                .tx_aligned (tx_aligned)
             );
 
             assign m_axis_tdata  = 32'h0;
@@ -798,6 +813,7 @@ module pvla_capture #(
             assign ft_wr   = 1'b1;
 
             assign tx_ready      = m_axis_tready;
+            assign tx_aligned    = 1'b1;
             assign m_axis_tdata  = phy_tx_data;
             assign m_axis_tvalid = phy_tx_valid;
             assign m_axis_tlast  = dumping && hold_v && (dump_left == 32'd1);

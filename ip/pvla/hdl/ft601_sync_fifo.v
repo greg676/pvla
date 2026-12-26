@@ -49,7 +49,12 @@ module ft601_sync_fifo #(
     input  wire [31:0] tx_data,
     input  wire [3:0]  tx_be,
     input  wire        tx_valid,
-    output wire        tx_ready
+    output wire        tx_ready,
+
+    // Pad the FT601 IN buffer up to the next 4 KiB boundary so a short
+    // tail (QUERY status, dump remainder) is released to the host.
+    input  wire        tx_flush,
+    output wire        tx_aligned
 );
 
     localparam ST_IDLE  = 2'd0;
@@ -153,7 +158,18 @@ module ft601_sync_fifo #(
     // into capture CE (lock_idx_r) at 100 MHz. DATA is still registered
     // one cycle before WR (Lucid DATA-before-WR). IOB WR; combo WR is
     // WNS −6.5 ns.
-    wire can_wr    = writing && tx_valid && burst_room && (txe_r == 1'b0) && !rst;
+    reg  [10:0] fill_w;      // words written into the current 4 KiB FT601 IN buffer
+    reg  [11:0] pad_left;    // pad words still to schedule in this flush
+    reg         pad_started;
+    reg         flush_d;
+    // The registered WR pipeline loses the last two pad words, so schedule
+    // two extra pad words past the 4 KiB boundary.
+    wire        pad_active = pad_started && (pad_left != 12'd0);
+    wire        wr_valid   = pad_active || tx_valid;
+    assign tx_aligned = !tx_flush || (flush_d && ((fill_w == 11'd0 && !pad_started) ||
+                                                  (pad_started && pad_left == 12'd0)));
+
+    wire can_wr    = writing && wr_valid && burst_room && (txe_r == 1'b0) && !rst;
     wire wr_n_c    = can_wr ? 1'b0 : 1'b1;
     wire reading_z = reading && !ALWAYS_DRIVE;
     wire data_oe_c = ~reading_z;
@@ -161,10 +177,10 @@ module ft601_sync_fifo #(
                      (state == ST_READ) ? ~rx_ready : 1'b1;
     wire rd_n_c    = (state == ST_READ) ? ~rx_ready : 1'b1;
 
-    assign tx_ready = can_wr;
+    assign tx_ready = can_wr && !pad_active;
 
     wire want_read  = (rxf_r == 1'b0) && rx_ready;
-    wire want_write = (txe_r == 1'b0) && tx_valid;
+    wire want_write = (txe_r == 1'b0) && wr_valid;
 
     always @(posedge ft_clk) begin
         if (rst) begin
@@ -179,8 +195,30 @@ module ft601_sync_fifo #(
             rd_n_r    <= rd_n_c;
             wr_n_r    <= wr_n_c;
             data_oe_r <= data_oe_c;
-            data_o_r  <= tx_data;
+            data_o_r  <= pad_active ? 32'd0 : tx_data;
             be_o_r    <= tx_be;
+        end
+    end
+
+    always @(posedge ft_clk) begin
+        if (rst) begin
+            fill_w      <= 11'd0;
+            pad_left    <= 12'd0;
+            pad_started <= 1'b0;
+            flush_d     <= 1'b0;
+        end else begin
+            flush_d <= tx_flush;
+            if (can_wr)
+                fill_w <= (fill_w == TX_BURST_WORDS[10:0] - 11'd1) ? 11'd0 : fill_w + 11'd1;
+            if (!tx_flush) begin
+                pad_started <= 1'b0;
+                pad_left    <= 12'd0;
+            end else if (!pad_started && flush_d && fill_w != 11'd0) begin
+                pad_started <= 1'b1;
+                pad_left    <= (TX_BURST_WORDS[11:0] - {1'b0, fill_w}) + 12'd2;
+            end else if (pad_active && can_wr) begin
+                pad_left <= pad_left - 12'd1;
+            end
         end
     end
 
@@ -234,7 +272,7 @@ module ft601_sync_fifo #(
                 end
 
                 ST_WRITE: begin
-                    if (txe_r || !tx_valid || !burst_room)
+                    if (txe_r || !wr_valid || !burst_room)
                         state <= ST_IDLE;
                     else
                         state <= ST_WRITE;

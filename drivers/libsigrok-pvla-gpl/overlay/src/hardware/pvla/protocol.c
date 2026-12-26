@@ -626,8 +626,24 @@ static int build_capture_cfg(const struct sr_dev_inst *sdi, struct pvla_cfg *cfg
 				pattern |= (uint8_t)(1u << i);
 		}
 	}
+	if (cfg->immediate) {
+		/*
+		 * Immediate mode: the FPGA dumps no pre-trigger samples
+		 * (window = trigger word + post). Ask for the whole requested
+		 * sample count after the trigger so --samples is delivered.
+		 */
+		cfg->pretrig = 0;
+		if (devc->limit_samples)
+			cfg->posttrig = (uint32_t)devc->limit_samples;
+	}
 	devc->pretrig = cfg->pretrig;
 	devc->dump_need = pvla_dump_bytes(cfg->pretrig, cfg->posttrig);
+	/* FPGA pads the dump tail up to the next 4 KiB FT601 block. */
+	devc->dump_wire = devc->use_d3xx ?
+		((devc->dump_need + PVLA_CHUNK_BYTES - 1u) & ~(uint32_t)(PVLA_CHUNK_BYTES - 1u)) :
+		devc->dump_need;
+	if (devc->dump_wire < devc->dump_need)
+		devc->dump_wire = devc->dump_need;
 	sr_info("CFG stages=%d immediate=%d pct=%d pre=%u post=%u dump=%u pattern=0x%02x.",
 		cfg->n_stages, cfg->immediate, cfg->pct,
 		cfg->pretrig, cfg->posttrig, devc->dump_need, pattern);
@@ -680,14 +696,56 @@ static int pvla_usb_read(const struct sr_dev_inst *sdi,
 	if (devc->use_d3xx && devc->d3xx) {
 		pvla_dword xferred = 0;
 		pvla_status st;
+		int n = 0;
 
+		if (len <= 0)
+			return SR_OK;
+		/* Serve bytes already pulled by an earlier 4 KiB read. */
+		if (devc->rx_len > devc->rx_off) {
+			n = (int)(devc->rx_len - devc->rx_off);
+			if (n > len)
+				n = len;
+			memcpy(buf, devc->rx_buf + devc->rx_off, (size_t)n);
+			devc->rx_off += (uint32_t)n;
+			if (devc->rx_off >= devc->rx_len)
+				devc->rx_off = devc->rx_len = 0;
+			if (got_out)
+				*got_out = n;
+			return SR_OK;
+		}
+		if (len >= PVLA_CHUNK_BYTES) {
+			st = devc->d3xx->api.ReadPipeEx(devc->d3xx->handle, PVLA_FIFO_CH0,
+							buf, (pvla_dword)len, &xferred,
+							(pvla_dword)timeout_ms);
+			if (xferred && got_out)
+				*got_out = (int)xferred;
+			if (st != PVLA_FT_OK && xferred == 0)
+				return SR_OK;	/* timeout / idle while waiting for trigger */
+			return SR_OK;
+		}
+		/*
+		 * Jetson D3XX returns nothing for IN requests smaller than the
+		 * 4 KiB FT601 transaction (QUERY status is 16 bytes). Always pull
+		 * a full 4 KiB chunk and keep the unused tail for the next read.
+		 */
 		st = devc->d3xx->api.ReadPipeEx(devc->d3xx->handle, PVLA_FIFO_CH0,
-						buf, (pvla_dword)len, &xferred,
+						devc->rx_buf, PVLA_CHUNK_BYTES, &xferred,
 						(pvla_dword)timeout_ms);
-		if (xferred && got_out)
-			*got_out = (int)xferred;
-		if (st != PVLA_FT_OK && xferred == 0)
-			return SR_OK;	/* timeout / idle while waiting for trigger */
+		if (xferred == 0) {
+			(void)st;
+			return SR_OK;
+		}
+		devc->rx_off = 0;
+		devc->rx_len = (uint32_t)xferred;
+		n = (int)devc->rx_len;
+		if (n > len)
+			n = len;
+		memcpy(buf, devc->rx_buf, (size_t)n);
+		devc->rx_off = (uint32_t)n;
+		if (devc->rx_off >= devc->rx_len)
+			devc->rx_off = devc->rx_len = 0;
+		if (got_out)
+			*got_out = n;
 		return SR_OK;
 	}
 	if (!usb || !usb->devhdl)
@@ -708,6 +766,7 @@ static int pvla_usb_read(const struct sr_dev_inst *sdi,
 
 static int pvla_query_status(const struct sr_dev_inst *sdi, struct pvla_status *st)
 {
+	struct dev_context *devc = sdi->priv;
 	uint8_t cmd[4];
 	uint8_t raw[PVLA_WIRE_STATUS_BYTES];
 	int got = 0, spins;
@@ -716,6 +775,31 @@ static int pvla_query_status(const struct sr_dev_inst *sdi, struct pvla_status *
 	if (pvla_usb_write(sdi, cmd, 4) != SR_OK)
 		return SR_ERR;
 	memset(raw, 0, sizeof(raw));
+	if (devc->use_d3xx && devc->d3xx) {
+		/*
+		 * The FT601 releases IN data to the host only in full 4 KiB
+		 * blocks, so the FPGA pads each 16-byte QUERY status reply
+		 * with zeros up to 4 KiB. Read the whole block, keep the 16
+		 * status bytes, and drop the padding so none of it leaks
+		 * into the next dump.
+		 */
+		uint8_t blk[PVLA_CHUNK_BYTES];
+		int n = 0;
+
+		devc->rx_len = devc->rx_off = 0;
+		for (spins = 0; spins < 20 && n == 0; spins++) {
+			if (pvla_usb_read(sdi, blk, PVLA_CHUNK_BYTES, 200, &n) != SR_OK)
+				return SR_ERR;
+		}
+		devc->rx_len = devc->rx_off = 0;
+		if (n < PVLA_WIRE_STATUS_BYTES) {
+			sr_err("QUERY status short read %d.", n);
+			return SR_ERR;
+		}
+		sr_dbg("QUERY status block %d bytes.", n);
+		memcpy(raw, blk, PVLA_WIRE_STATUS_BYTES);
+		return pvla_unpack_status_bytes(raw, PVLA_WIRE_STATUS_BYTES, st) == 0 ? SR_OK : SR_ERR;
+	}
 	for (spins = 0; spins < 20 && got < PVLA_WIRE_STATUS_BYTES; spins++) {
 		int n = 0;
 
@@ -780,6 +864,8 @@ static void deliver_capture(const struct sr_dev_inst *sdi, const struct pvla_sta
 		return;
 	devc->delivered = 1;
 	n = devc->dump_got;
+	if (n > devc->dump_need)
+		n = devc->dump_need;	/* drop the 4 KiB tail padding */
 	if (devc->limit_samples && n > devc->limit_samples)
 		n = (uint32_t)devc->limit_samples;
 	if (!devc->dump_buf || n == 0)
@@ -818,8 +904,8 @@ static int capture_poll(int fd, int revents, void *cb_data)
 		return TRUE;
 	}
 
-	if (devc->dump_got < devc->dump_need) {
-		uint32_t want = devc->dump_need - devc->dump_got;
+	if (devc->dump_got < devc->dump_wire) {
+		uint32_t want = devc->dump_wire - devc->dump_got;
 
 		if (want > PVLA_CHUNK_BYTES)
 			want = PVLA_CHUNK_BYTES;
@@ -829,8 +915,8 @@ static int capture_poll(int fd, int revents, void *cb_data)
 			return TRUE;
 		}
 		if (got > 0) {
-			if (devc->dump_got + (uint32_t)got > devc->dump_need)
-				got = (int)(devc->dump_need - devc->dump_got);
+			if (devc->dump_got + (uint32_t)got > devc->dump_wire)
+				got = (int)(devc->dump_wire - devc->dump_got);
 			memcpy(devc->dump_buf + devc->dump_got, chunk, (size_t)got);
 			devc->dump_got += (uint32_t)got;
 			devc->last_rx_us = g_get_monotonic_time();
@@ -838,7 +924,7 @@ static int capture_poll(int fd, int revents, void *cb_data)
 	}
 
 	now = g_get_monotonic_time();
-	if (devc->dump_got >= devc->dump_need ||
+	if (devc->dump_got >= devc->dump_wire ||
 	    (devc->dump_got > 0 && devc->last_rx_us &&
 	     (now - devc->last_rx_us) >= PVLA_DUMP_IDLE_US)) {
 		memset(&st, 0, sizeof(st));
@@ -901,13 +987,15 @@ SR_PRIV int pvla_acquisition_start(const struct sr_dev_inst *sdi)
 	devc->delivered = 0;
 	devc->dump_got = 0;
 	devc->last_rx_us = 0;
+	devc->rx_len = 0;
+	devc->rx_off = 0;
 	free_dump(devc);
 
 	if (build_capture_cfg(sdi, &cfg) != SR_OK) {
 		devc->acquisition_running = 0;
 		return SR_ERR;
 	}
-	devc->dump_buf = g_malloc(devc->dump_need ? devc->dump_need : 4);
+	devc->dump_buf = g_malloc(devc->dump_wire ? devc->dump_wire : 4);
 	nbytes = pvla_pack_cfg(blob, sizeof(blob), &cfg);
 	if (nbytes < 0) {
 		sr_err("CFG pack failed.");
