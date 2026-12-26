@@ -394,7 +394,7 @@
         <spirit:wire>
           <spirit:direction>in</spirit:direction>
           <spirit:vector>
-            <spirit:left spirit:format="long" spirit:resolve="dependent" spirit:dependency="(spirit:decode(id(&apos;MODELPARAM_VALUE.C_NUM_CH&apos;)) - 1)">7</spirit:left>
+            <spirit:left spirit:format="long" spirit:resolve="immediate">15</spirit:left>
             <spirit:right spirit:format="long" spirit:resolve="immediate">0</spirit:right>
           </spirit:vector>
         </spirit:wire>
@@ -851,7 +851,7 @@
       </spirit:modelParameter>
       <spirit:modelParameter spirit:dataType="integer">
         <spirit:name>C_INPUT_PATH</spirit:name>
-        <spirit:value spirit:format="long" spirit:resolve="generated" spirit:id="MODELPARAM_VALUE.C_INPUT_PATH">0</spirit:value>
+        <spirit:value spirit:format="long" spirit:resolve="generated" spirit:id="MODELPARAM_VALUE.C_INPUT_PATH">1</spirit:value>
       </spirit:modelParameter>
       <spirit:modelParameter spirit:dataType="integer">
         <spirit:name>C_PAD_MODE</spirit:name>
@@ -946,8 +946,8 @@
     </spirit:choice>
     <spirit:choice>
       <spirit:name>choice_list_path</spirit:name>
-      <spirit:enumeration spirit:text="Internal fabric">0</spirit:enumeration>
-      <spirit:enumeration spirit:text="External pins">1</spirit:enumeration>
+      <spirit:enumeration spirit:text="Built-in Test Counter / Selectable">0</spirit:enumeration>
+      <spirit:enumeration spirit:text="BD Fabric Probes (probe_i[15:0])">1</spirit:enumeration>
     </spirit:choice>
     <spirit:choice>
       <spirit:name>choice_list_pad</spirit:name>
@@ -1102,7 +1102,7 @@
   <spirit:parameters>
     <spirit:parameter>
       <spirit:name>C_NUM_CH</spirit:name>
-      <spirit:displayName>Channels (4 / 8 / 16)</spirit:displayName>
+      <spirit:displayName>Default width (host-switchable 4/8/16)</spirit:displayName>
       <spirit:value spirit:format="long" spirit:resolve="user" spirit:id="PARAM_VALUE.C_NUM_CH" spirit:choiceRef="choice_list_ch">8</spirit:value>
     </spirit:parameter>
     <spirit:parameter>
@@ -1123,7 +1123,7 @@
     <spirit:parameter>
       <spirit:name>C_INPUT_PATH</spirit:name>
       <spirit:displayName>Input path</spirit:displayName>
-      <spirit:value spirit:format="long" spirit:resolve="user" spirit:id="PARAM_VALUE.C_INPUT_PATH" spirit:choiceRef="choice_list_path">0</spirit:value>
+      <spirit:value spirit:format="long" spirit:resolve="user" spirit:id="PARAM_VALUE.C_INPUT_PATH" spirit:choiceRef="choice_list_path">1</spirit:value>
     </spirit:parameter>
     <spirit:parameter>
       <spirit:name>C_PAD_MODE</spirit:name>
@@ -1172,7 +1172,7 @@
     </spirit:parameter>
     <spirit:parameter>
       <spirit:name>C_DEFAULT_SOURCE</spirit:name>
-      <spirit:displayName>Internal source</spirit:displayName>
+      <spirit:displayName>Built-in test source</spirit:displayName>
       <spirit:value spirit:format="long" spirit:resolve="user" spirit:id="PARAM_VALUE.C_DEFAULT_SOURCE" spirit:choiceRef="choice_list_src">0</spirit:value>
     </spirit:parameter>
     <spirit:parameter>

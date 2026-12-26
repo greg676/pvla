@@ -22,22 +22,26 @@ class PvlaTrigger : public QDialog
 	Q_OBJECT
 
 public:
-	explicit PvlaTrigger(QWidget *parent = nullptr);
+	explicit PvlaTrigger(int active_width = 16, QWidget *parent = nullptr);
 
 private Q_SLOTS:
 	void on_protocol_changed(int index);
 	void on_ratio_changed(int value);
+	void update_hw_notice();
 	void save_recipe();
 	void clear_recipe();
 
 private:
 	void load_recipe();
 	void update_recipe_status();
+	void apply_width_visibility();
 	void showEvent(QShowEvent *event) override;
 	void sync_hex_dec(QLineEdit *hex, QLineEdit *dec, bool from_hex);
 	static int parse_u8(const QString &text, bool *ok);
 	QString recipe_path() const;
 
+	int active_width_;
+	QLabel *status_pill_;
 	QLabel *recipe_status_;
 	QPushButton *clear_recipe_btn_;
 	QComboBox *protocol_;
@@ -59,9 +63,12 @@ private:
 	QLabel *trigger_line_lbl_;
 	QCheckBox *hw_enable_;
 	QSpinBox *n_stages_;
-	QComboBox *stage_ch_[4][8];
+	QLabel *hw_legend_;
+	QLabel *col_hdr_[16];
+	QComboBox *stage_ch_[4][16];
 	QLineEdit *stage_pmin_[4];
 	QLineEdit *stage_pmax_[4];
+	QLabel *hw_warning_lbl_;
 	bool syncing_;
 };
 

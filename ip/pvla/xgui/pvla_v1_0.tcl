@@ -33,12 +33,12 @@ proc init_gui { IPINST } {
   set axi [ipgui::add_group $IPINST -name {AXI} -parent $page -display_name {AXI4-Lite}]
   set gui_C_HAS_AXI [ipgui::add_param $IPINST -name "C_HAS_AXI" -parent $axi]
 
-  set_property display_name {Channels (4 / 8 / 16)} $gui_C_NUM_CH
-  set_property tooltip {Packing mode. 8 default. 16 is set aside. probe_i width follows. 4ch: 8 samples/word, 8ch: 4, 16ch: 2.} $gui_C_NUM_CH
+  set_property display_name {Default width (host-switchable 4/8/16)} $gui_C_NUM_CH
+  set_property tooltip {Power-on default width (4/8/16 ch). probe_i[15:0] is always 16 bits wide; PulseView switches 4/8/16-bit modes at runtime over FT601.} $gui_C_NUM_CH
   set_property display_name {Input path} $gui_C_INPUT_PATH
-  set_property tooltip {Internal fabric (pattern or BD-routed probe_i) OR external LVCMOS33 pins. Not mixed.} $gui_C_INPUT_PATH
-  set_property display_name {Internal source} $gui_C_DEFAULT_SOURCE
-  set_property tooltip {Counter / walking-one / BD probe_i. Ignored when Input path = External.} $gui_C_DEFAULT_SOURCE
+  set_property tooltip {BD Fabric Probes (probe_i[15:0], default) wires your internal FPGA design directly into probe_i[15:0]. Built-in Test Counter selects the optional internal self-test generator.} $gui_C_INPUT_PATH
+  set_property display_name {Built-in test source} $gui_C_DEFAULT_SOURCE
+  set_property tooltip {Optional self-test source (Counter / Walking-one / BD probe_i). Only used when Input path = Built-in Test Counter; ignored when Input path = BD Fabric Probes.} $gui_C_DEFAULT_SOURCE
   set_property display_name {Sample clock} $gui_C_SAMPLE_CLK_SRC
   set_property tooltip {Clocking Wizard from ft_clk (400/200/100 MHz for 4/8/16 ch, 7 outs with enables) or an external sample_clk.} $gui_C_SAMPLE_CLK_SRC
   set_property display_name {Advertised sample rate} $gui_C_SAMPLE_MHZ

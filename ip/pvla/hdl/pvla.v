@@ -36,7 +36,7 @@ module pvla #(
     input  wire                        sample_clk,
     input  wire                        sample_rst_n,
 
-    input  wire [C_NUM_CH-1:0]         probe_i,
+    input  wire [15:0]                 probe_i,
 
     output wire [7:0]                  status_o,
     output wire                        mmcm_locked_o,

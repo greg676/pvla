@@ -40,7 +40,7 @@ module pvla_capture #(
     input  wire                  clk400,
     input  wire                  mmcm_locked,
 
-    input  wire [C_NUM_CH-1:0]   probe_i,
+    input  wire [15:0]           probe_i,
 
     input  wire                  cmd_valid,
     input  wire [31:0]           cmd_data,
@@ -223,15 +223,8 @@ module pvla_capture #(
         post_words_s <= post_words_w;
     end
 
-    // ── zero-extend probe_i to 16 bits ───────────────────────────
-    wire [15:0] probe16;
-    generate
-        if (C_NUM_CH >= 16) begin : g_p16
-            assign probe16 = probe_i[15:0];
-        end else begin : g_ppad
-            assign probe16 = {{(16 - C_NUM_CH){1'b0}}, probe_i};
-        end
-    endgenerate
+    // ── probe_i is always 16 bits (host selects 4/8/16-bit width at runtime) ──
+    wire [15:0] probe16 = probe_i;
 
     // ── sample strobe: synchronous divider on clk200 ─────────────
     reg [4:0] div_max;
