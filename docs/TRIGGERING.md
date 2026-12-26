@@ -149,7 +149,9 @@ Note that the popup always writes the default path, while the driver reads
    toolbar button (shown only when the `pvla` device is connected). In the
    **PVLA pattern / decoder trigger** window:
    - **Trigger line** slider 0–100 %.
-   - **Use recipe FPGA stages on Run** checkbox (`hw_enable`).
+   - **Use pattern (trigger on Protocol / Hex-Dec value)** checkbox (`use_pattern`): mutually exclusive with FPGA stages. Saving writes one hardware level stage built from the pattern value, masked to the active width (4-bit: D0–D3; 8/16-bit: D0–D7, D8–D15 ignored), with `hw_enable: true` and `use_pattern: true`, so Run triggers the FPGA on that value.
+   - **Use FPGA stages (1–4 sequential stages)** checkbox (`hw_enable`).
+   - With **neither** box checked, **Save** removes the recipe file, so normal PulseView channel triggers apply.
    - **FPGA stages** 1–4, rows **S0–S3**, each with D0–D7 tokens `x 0 1 r f e`,
      **pmin** and **pmax**.
    - **Save** writes `~/.local/share/pulseview/pvla-trigger-recipe.json`.

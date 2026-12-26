@@ -28,6 +28,8 @@ private Q_SLOTS:
 	void on_protocol_changed(int index);
 	void on_ratio_changed(int value);
 	void update_hw_notice();
+	void on_use_pattern_toggled(bool on);
+	void on_hw_enable_toggled(bool on);
 	void save_recipe();
 	void clear_recipe();
 
@@ -35,6 +37,8 @@ private:
 	void load_recipe();
 	void update_recipe_status();
 	void apply_width_visibility();
+	void apply_mode_enable();
+	int pattern_value() const;
 	void showEvent(QShowEvent *event) override;
 	void sync_hex_dec(QLineEdit *hex, QLineEdit *dec, bool from_hex);
 	static int parse_u8(const QString &text, bool *ok);
@@ -61,6 +65,7 @@ private:
 	QLineEdit *par_dec_;
 	QSlider *trigger_line_;
 	QLabel *trigger_line_lbl_;
+	QCheckBox *use_pattern_;
 	QCheckBox *hw_enable_;
 	QSpinBox *n_stages_;
 	QLabel *hw_legend_;
