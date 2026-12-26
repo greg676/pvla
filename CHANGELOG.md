@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- PT_ALPHA catalog-IP `led[0]` (`P19`) now shows the numbered LED ID 2 pattern (2 quick 100 ms blinks, then 0.5 s off, repeating) instead of the 1.00 Hz heartbeat, so each design on the shared Pt V2 is identified by its blink count.
 - Added `docs/TRIGGERING.md`, a hardware-trigger guide for PulseView, `sigrok-cli-pvla`, and `host/ft601-capture/ft601_capture.py`.
 - PT_ALPHA catalog-IP `led[0]` (`P19`) heartbeat slowed from 5.00 Hz to 1.00 Hz so it is clearly distinct from the 15 Hz Migen/NeoRV32 blink.
 - GPL `pvla` libsigrok driver and PulseView 0.4.2 overlay send FPGA `CFG`/`ARM`/`QUERY`/`ABORT`, honor 1–4 hardware trigger stages and capture-ratio pre-trigger, emit `SR_DF_TRIGGER` at the dump index, and stop after the bounded BRAM window.

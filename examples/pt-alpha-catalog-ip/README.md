@@ -18,7 +18,7 @@ Buffering is BRAM + FT601 only. No DDR3 / MIG.
 
 | LED | Pin | Meaning |
 |---|---|---|
-| 0 | `P19` | **1.00 Hz heartbeat** (toggle every 50_000_000 of 100 MHz `clk`) |
+| 0 | `P19` | **ID 2 blink pattern**: 2 quick blinks (100 ms on / 100 ms off), then 0.5 s off, repeating |
 | 1 | `P20` | MMCM lock |
 | 2 | `T21` | Armed |
 | 3 | `R19` | Triggered |

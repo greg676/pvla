@@ -128,8 +128,11 @@ def main() -> int:
     pt_top = (PT / "rtl" / "pvla_pt_alpha_top.v").read_text()
     if "pvla_0" not in pt_top:
         err("PT_ALPHA example must instantiate catalog IP pvla_0")
-    if "HB_HALF_CYCLES" not in pt_top or "50_000_000" not in pt_top:
-        err("PT_ALPHA example LED0 must be a 1.00 Hz heartbeat")
+    for token in ("HB_TICK_CYCLES", "10_000_000", "HB_BLINKS      = 2", "HB_PAUSE_TICKS = 5", "HB_SLOTS"):
+        if token not in pt_top:
+            err("PT_ALPHA example LED0 must be the ID 2 blink pattern (2 quick blinks, 0.5 s off); missing %r" % token)
+    if "HB_HALF_CYCLES" in pt_top:
+        err("PT_ALPHA example LED0 must use the numbered blink-ID pattern, not a fixed-rate heartbeat")
     if "PVLA_BUILD_VERSION" not in pt_top or "4'b0001" not in pt_top:
         err("PT_ALPHA example LED[7:4] must be build version 1")
     pt_build = (PT / "tcl" / "build_pt_alpha_catalog.tcl").read_text()
