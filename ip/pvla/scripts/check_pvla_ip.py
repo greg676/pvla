@@ -215,8 +215,10 @@ def main() -> int:
     samp_code = "\n".join(
         ln.split("//", 1)[0] for ln in samp.splitlines() if not ln.lstrip().startswith("//")
     )
-    if "C_NUM_CH == 4" not in samp or "C_NUM_CH == 16" not in samp:
-        err("pvla_samp_clk.v must pick 400/100 MHz from wizard C_NUM_CH")
+    if "assign samp_clk = clk200" not in samp_code:
+        err("pvla_samp_clk.v must drive samp_clk from clk200 for every C_NUM_CH (runtime width/rate switch)")
+    if "C_NUM_CH == 16" in samp_code and "clk100" in samp_code and "assign samp_clk = clk100" in samp_code:
+        err("pvla_samp_clk.v must not select clk100 when C_NUM_CH == 16 (halves runtime sample rates)")
     if "clk400" not in samp or "clk200" not in samp or "clk100" not in samp:
         err("pvla_samp_clk.v must expose clk100/clk200/clk400")
     if re.search(r"\bBUFG", samp_code):

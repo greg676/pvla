@@ -37,7 +37,7 @@
 #define PVLA_FIFO_CH0			0
 #define PVLA_USB_IFACE_COMM		0
 #define PVLA_USB_IFACE_DATA		1
-#define PVLA_NUM_CHANNELS		8
+#define PVLA_NUM_CHANNELS		16
 #define PVLA_CHUNK_BYTES		4096	/* FPGA 1024-word / 4 KiB TX burst */
 #define PVLA_NFLIGHT			4
 #define PVLA_DEFAULT_SAMPLERATE		SR_MHZ(200)
@@ -62,6 +62,8 @@ struct dev_context {
 	uint32_t dump_wire;	/* dump_need rounded up to a 4 KiB FT601 block (includes pad) */
 	uint32_t dump_got;
 	uint32_t pretrig;
+	int width_mode;
+	int rate_div;
 	uint8_t *dump_buf;
 	/* Tail of a 4 KiB D3XX IN read not yet consumed by the caller. */
 	uint8_t rx_buf[PVLA_CHUNK_BYTES];

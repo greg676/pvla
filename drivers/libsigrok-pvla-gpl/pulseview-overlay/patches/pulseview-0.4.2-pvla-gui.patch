@@ -1,18 +1,20 @@
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -261,6 +261,7 @@
+@@ -261,6 +261,8 @@
  	pv/dialogs/inputoutputoptions.cpp
  	pv/dialogs/settings.cpp
  	pv/dialogs/storeprogress.cpp
 +	pv/dialogs/pvlatrigger.cpp
++	pv/dialogs/pvlawidth.cpp
  	pv/popups/deviceoptions.cpp
  	pv/popups/channels.cpp
  	pv/prop/bool.cpp
-@@ -326,6 +327,7 @@
+@@ -326,6 +328,8 @@
  	pv/dialogs/inputoutputoptions.hpp
  	pv/dialogs/settings.hpp
  	pv/dialogs/storeprogress.hpp
 +	pv/dialogs/pvlatrigger.hpp
++	pv/dialogs/pvlawidth.hpp
  	pv/popups/channels.hpp
  	pv/popups/deviceoptions.hpp
  	pv/prop/bool.hpp
@@ -29,12 +31,13 @@
  	<file>icons/decoder-delete.svg</file>
  	<file>icons/decoder-hidden.svg</file>
  	<file>icons/decoder-shown.svg</file>
-@@ -25,6 +27,8 @@
+@@ -25,6 +27,9 @@
  	<file>icons/status-grey.svg</file>
  	<file>icons/status-red.svg</file>
  	<file>icons/show-cursors.svg</file>
 +	<file>icons/show-cursors.png</file>
 +	<file>icons/pvla-trigger.png</file>
++	<file>icons/pvla-width.png</file>
  	<file>icons/trigger-change.svg</file>
  	<file>icons/trigger-falling.svg</file>
  	<file>icons/trigger-high.svg</file>
@@ -62,15 +65,22 @@
  
 --- a/pv/toolbars/mainbar.cpp
 +++ b/pv/toolbars/mainbar.cpp
-@@ -41,6 +41,7 @@
+@@ -36,11 +36,14 @@
+ #include <boost/algorithm/string/join.hpp>
+ 
+ #include <pv/devicemanager.hpp>
++#include <pv/data/signalbase.hpp>
+ #include <pv/devices/hardwaredevice.hpp>
+ #include <pv/devices/inputfile.hpp>
  #include <pv/devices/sessionfile.hpp>
  #include <pv/dialogs/connect.hpp>
  #include <pv/dialogs/inputoutputoptions.hpp>
 +#include <pv/dialogs/pvlatrigger.hpp>
++#include <pv/dialogs/pvlawidth.hpp>
  #include <pv/dialogs/storeprogress.hpp>
  #include <pv/mainwindow.hpp>
  #include <pv/popups/channels.hpp>
-@@ -64,6 +65,7 @@
+@@ -64,6 +67,7 @@
  using std::min;
  using std::pair;
  using std::set;
@@ -78,16 +88,18 @@
  using std::shared_ptr;
  using std::string;
  using std::vector;
-@@ -111,6 +113,8 @@
+@@ -111,6 +115,10 @@
  #ifdef ENABLE_DECODE
  	, add_decoder_button_(new QToolButton())
  #endif
++	, pvla_width_button_(new QToolButton())
++	, pvla_width_button_action_(nullptr)
 +	, pvla_trigger_button_(new QToolButton())
 +	, pvla_trigger_button_action_(nullptr)
  {
  	setObjectName(QString::fromUtf8("MainBar"));
  
-@@ -118,14 +122,14 @@
+@@ -118,14 +126,14 @@
  
  	// Actions
  	action_new_view_->setText(tr("New &View"));
@@ -106,7 +118,7 @@
  	action_open_->setShortcut(QKeySequence(Qt::CTRL + Qt::Key_O));
  	connect(action_open_, SIGNAL(triggered(bool)),
  		this, SLOT(on_actionOpen_triggered()));
-@@ -135,8 +139,8 @@
+@@ -135,8 +143,8 @@
  		this, SLOT(on_actionRestoreSetup_triggered()));
  
  	action_save_as_->setText(tr("&Save As..."));
@@ -117,7 +129,7 @@
  	action_save_as_->setShortcut(QKeySequence(Qt::CTRL + Qt::Key_S));
  	connect(action_save_as_, SIGNAL(triggered(bool)),
  		this, SLOT(on_actionSaveAs_triggered()));
-@@ -223,7 +227,7 @@
+@@ -223,7 +231,7 @@
  
  	// Setup the decoder button
  #ifdef ENABLE_DECODE
@@ -126,10 +138,15 @@
  	add_decoder_button_->setPopupMode(QToolButton::InstantPopup);
  	add_decoder_button_->setToolTip(tr("Add protocol decoder"));
  	add_decoder_button_->setShortcut(QKeySequence(Qt::Key_D));
-@@ -232,6 +236,11 @@
+@@ -232,6 +240,16 @@
  		this, SLOT(on_add_decoder_clicked()));
  #endif
  
++	pvla_width_button_->setIcon(QIcon(":/icons/pvla-width.png"));
++	pvla_width_button_->setToolTip(tr("PVLA Capture Width & Prefill (4/8/16-bit)"));
++	connect(pvla_width_button_, SIGNAL(clicked()),
++		this, SLOT(on_pvla_width_clicked()));
++
 +	pvla_trigger_button_->setIcon(QIcon(":/icons/pvla-trigger.png"));
 +	pvla_trigger_button_->setToolTip(tr("Pattern / decoder trigger (PVLA)"));
 +	connect(pvla_trigger_button_, SIGNAL(clicked()),
@@ -138,7 +155,7 @@
  	connect(&sample_count_, SIGNAL(value_changed()),
  		this, SLOT(on_sample_count_changed()));
  	connect(&sample_rate_, SIGNAL(value_changed()),
-@@ -242,11 +251,10 @@
+@@ -242,11 +260,10 @@
  	set_capture_state(pv::Session::Stopped);
  
  	configure_button_.setToolTip(tr("Configure Device"));
@@ -152,26 +169,51 @@
  
  	add_toolbar_widgets();
  
-@@ -495,6 +503,8 @@
+@@ -495,6 +512,10 @@
  
  	// Hide the widgets if no device is selected
  	channels_button_action_->setVisible(!!device);
++	if (pvla_width_button_action_)
++		pvla_width_button_action_->setVisible(false);
 +	if (pvla_trigger_button_action_)
 +		pvla_trigger_button_action_->setVisible(false);
  	if (!device) {
  		configure_button_action_->setVisible(false);
  		sample_count_.show_none();
-@@ -515,6 +525,9 @@
+@@ -515,6 +536,12 @@
  	Channels *const channels = new Channels(session_, this);
  	channels_button_.set_popup(channels);
  
++	const bool is_pvla = selected_device_is_pvla();
++	if (pvla_width_button_action_)
++		pvla_width_button_action_->setVisible(is_pvla);
 +	if (pvla_trigger_button_action_)
-+		pvla_trigger_button_action_->setVisible(selected_device_is_pvla());
++		pvla_trigger_button_action_->setVisible(is_pvla);
 +
  	// Update supported options.
  	sample_count_supported_ = false;
  
-@@ -862,6 +875,30 @@
+@@ -529,6 +556,9 @@
+ 	// Update sweep timing widgets.
+ 	update_sample_count_selector();
+ 	update_sample_rate_selector();
++
++	if (is_pvla)
++		sync_pvla_channels_for_rate(sample_rate_.value());
+ }
+ 
+ void MainBar::commit_sample_rate()
+@@ -556,6 +586,9 @@
+ 	// configurations, so let's check what sample count the driver
+ 	// lets us use now.
+ 	update_sample_count_selector();
++
++	if (selected_device_is_pvla())
++		sync_pvla_channels_for_rate(sample_rate_.value());
+ }
+ 
+ void MainBar::commit_sample_count()
+@@ -862,6 +895,111 @@
  	show_decoder_selector(&session_);
  }
  
@@ -187,6 +229,85 @@
 +	return hw->hardware_device()->driver()->name() == "pvla";
 +}
 +
++int MainBar::pvla_width_for_rate(uint64_t rate_hz)
++{
++	if (rate_hz >= 400000000ULL)
++		return 4;
++	if (rate_hz >= 200000000ULL)
++		return 8;
++	return 16;
++}
++
++void MainBar::sync_pvla_channels_for_rate(uint64_t rate_hz)
++{
++	using namespace pv::popups;
++
++	if (!selected_device_is_pvla())
++		return;
++	const int width = pvla_width_for_rate(rate_hz);
++	for (const shared_ptr<data::SignalBase> &sig : session_.signalbases()) {
++		if (!sig)
++			continue;
++		const bool want = (static_cast<int>(sig->index()) < width);
++		if (sig->enabled() != want)
++			sig->set_enabled(want);
++	}
++	Channels *const channels = new Channels(session_, this);
++	channels_button_.set_popup(channels);
++}
++
++void MainBar::on_pvla_width_clicked()
++{
++	using namespace pv::popups;
++
++	if (!selected_device_is_pvla())
++		return;
++	const shared_ptr<devices::Device> device = device_selector_.selected_device();
++	if (!device)
++		return;
++	const shared_ptr<sigrok::Device> sr_dev = device->device();
++	if (!sr_dev)
++		return;
++
++	uint64_t cur_rate = sample_rate_.value();
++	uint64_t cur_ratio = 50;
++	try {
++		if (sr_dev->config_check(ConfigKey::CAPTURE_RATIO, Capability::GET)) {
++			Glib::VariantBase gvar = sr_dev->config_get(ConfigKey::CAPTURE_RATIO);
++			cur_ratio = g_variant_get_uint64(gvar.gobj());
++		}
++	} catch (Error&) {
++	}
++
++	dialogs::PvlaWidth dlg(cur_rate, cur_ratio, this);
++	if (dlg.exec() != QDialog::Accepted)
++		return;
++
++	const uint64_t new_rate = dlg.selected_rate_hz();
++	const uint64_t new_ratio = dlg.selected_ratio_pct();
++	try {
++		sr_dev->config_set(ConfigKey::SAMPLERATE,
++			Glib::Variant<guint64>::create(new_rate));
++		if (sr_dev->config_check(ConfigKey::CAPTURE_RATIO, Capability::SET)) {
++			sr_dev->config_set(ConfigKey::CAPTURE_RATIO,
++				Glib::Variant<guint64>::create(new_ratio));
++		}
++	} catch (Error& error) {
++		qDebug() << tr("Failed to configure PVLA width/prefill:") << error.what();
++		return;
++	}
++	update_sample_rate_selector();
++	update_sample_count_selector();
++	sync_pvla_channels_for_rate(new_rate);
++
++	DeviceOptions *const opts = new DeviceOptions(sr_dev, this);
++	configure_button_action_->setVisible(!opts->binding().properties().empty());
++	configure_button_.set_popup(opts);
++	disconnect(this, SLOT(on_config_changed()));
++	connect(&opts->binding(), SIGNAL(config_changed()),
++		this, SLOT(on_config_changed()));
++}
++
 +void MainBar::on_pvla_trigger_clicked()
 +{
 +	if (!selected_device_is_pvla()) {
@@ -195,17 +316,21 @@
 +			"SLogic keep the stock USB backends."));
 +		return;
 +	}
-+	dialogs::PvlaTrigger *dlg = new dialogs::PvlaTrigger(this);
++	const int width = pvla_width_for_rate(sample_rate_.value());
++	dialogs::PvlaTrigger *dlg = new dialogs::PvlaTrigger(width, this);
++	dlg->setAttribute(Qt::WA_DeleteOnClose, true);
 +	dlg->show();
 +}
 +
  void MainBar::add_toolbar_widgets()
  {
  	addWidget(new_view_button_);
-@@ -881,6 +918,8 @@
+@@ -881,6 +1005,10 @@
  	addSeparator();
  	addWidget(add_decoder_button_);
  #endif
++	pvla_width_button_action_ = addWidget(pvla_width_button_);
++	pvla_width_button_action_->setVisible(false);
 +	pvla_trigger_button_action_ = addWidget(pvla_trigger_button_);
 +	pvla_trigger_button_action_->setVisible(false);
  }
@@ -213,27 +338,32 @@
  bool MainBar::eventFilter(QObject *watched, QEvent *event)
 --- a/pv/toolbars/mainbar.hpp
 +++ b/pv/toolbars/mainbar.hpp
-@@ -115,6 +115,7 @@
+@@ -115,6 +115,9 @@
  	void update_device_config_widgets();
  	void commit_sample_rate();
  	void commit_sample_count();
 +	bool selected_device_is_pvla() const;
++	static int pvla_width_for_rate(uint64_t rate_hz);
++	void sync_pvla_channels_for_rate(uint64_t rate_hz);
  
  private Q_SLOTS:
  	void show_session_error(const QString text, const QString info_text);
-@@ -144,6 +145,8 @@
+@@ -144,6 +147,9 @@
  
  	void on_add_decoder_clicked();
  
++	void on_pvla_width_clicked();
 +	void on_pvla_trigger_clicked();
 +
  protected:
  	void add_toolbar_widgets();
  
-@@ -182,6 +185,8 @@
+@@ -182,6 +188,10 @@
  #ifdef ENABLE_DECODE
  	QToolButton *add_decoder_button_;
  #endif
++	QToolButton *pvla_width_button_;
++	QAction *pvla_width_button_action_;
 +	QToolButton *pvla_trigger_button_;
 +	QAction *pvla_trigger_button_action_;
  };

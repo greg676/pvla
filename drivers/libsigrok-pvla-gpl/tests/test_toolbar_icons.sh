@@ -50,7 +50,11 @@ if grep '^+' "$PATCH" | grep 'add-decoder' | grep -q '\.svg'; then
 	exit 1
 fi
 grep -q 'pv/dialogs/pvlatrigger.cpp' "$PATCH"
+grep -q 'pv/dialogs/pvlawidth.cpp' "$PATCH"
+grep -q 'icons/pvla-width.png' "$PATCH"
 test -f "$OV/pv/dialogs/pvlatrigger.cpp"
+test -f "$OV/pv/dialogs/pvlawidth.cpp"
+test -f "$OV/icons/pvla-width.png"
 grep -q 'Native PulseView channel' "$OV/pv/dialogs/pvlatrigger.cpp"
 grep -q 'hw_stages' "$OV/pv/dialogs/pvlatrigger.cpp"
 grep -q 'fx2lafw' "$OV/pv/dialogs/pvlatrigger.cpp"
@@ -80,8 +84,7 @@ for tb in "${PULSEVIEW_TARBALL:-}" /tmp/pv-src/pulseview-0.4.2.tar.gz; do
 	tar -C "$work" -xzf "$tb"
 	tree=$(find "$work" -maxdepth 1 -type d -name 'pulseview*' | head -1)
 	cp -a "$OV/icons/." "$tree/icons/"
-	cp -a "$OV/pv/dialogs/pvlatrigger.cpp" "$tree/pv/dialogs/"
-	cp -a "$OV/pv/dialogs/pvlatrigger.hpp" "$tree/pv/dialogs/"
+	cp -a "$OV/pv/dialogs/." "$tree/pv/dialogs/"
 	( cd "$tree" && patch -p1 < "$PATCH" >/dev/null )
 	grep -q 'Pattern / decoder trigger (PVLA)' "$tree/pv/toolbars/mainbar.cpp"
 	grep -q 'QIcon(":/icons/add-decoder.png")' "$tree/pv/toolbars/mainbar.cpp"

@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFormLayout>
+#include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QJsonArray>
@@ -14,6 +15,8 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPushButton>
+#include <QShowEvent>
 #include <QSlider>
 #include <QSpinBox>
 #include <QStackedWidget>
@@ -33,6 +36,15 @@ int clamp_u8(int n)
 	if (n > 255)
 		return 255;
 	return n;
+}
+
+int normalize_width(int w)
+{
+	if (w <= 4)
+		return 4;
+	if (w <= 8)
+		return 8;
+	return 16;
 }
 
 QWidget *hex_dec_page(const QString &caption, QLineEdit *hex, QLineEdit *dec)
@@ -95,10 +107,31 @@ int u8_from_json(const QJsonValue &v, int fallback)
 	return clamp_u8(fallback);
 }
 
+void populate_trigger_combo(QComboBox *cb)
+{
+	cb->addItem(QString::fromUtf8("—"), QStringLiteral("x"));
+	cb->addItem(QStringLiteral("0"), QStringLiteral("0"));
+	cb->addItem(QStringLiteral("1"), QStringLiteral("1"));
+	cb->addItem(QString::fromUtf8("↑"), QStringLiteral("r"));
+	cb->addItem(QString::fromUtf8("↓"), QStringLiteral("f"));
+	cb->addItem(QString::fromUtf8("↕"), QStringLiteral("e"));
+	cb->setItemData(0, QStringLiteral("Ignore (don't care)"), Qt::ToolTipRole);
+	cb->setItemData(1, QStringLiteral("Low (0)"), Qt::ToolTipRole);
+	cb->setItemData(2, QStringLiteral("High (1)"), Qt::ToolTipRole);
+	cb->setItemData(3, QStringLiteral("Rising edge"), Qt::ToolTipRole);
+	cb->setItemData(4, QStringLiteral("Falling edge"), Qt::ToolTipRole);
+	cb->setItemData(5, QStringLiteral("Any edge"), Qt::ToolTipRole);
+	cb->setFixedWidth(48);
+}
+
 } // namespace
 
-PvlaTrigger::PvlaTrigger(QWidget *parent) :
+PvlaTrigger::PvlaTrigger(int active_width, QWidget *parent) :
 	QDialog(parent),
+	active_width_(normalize_width(active_width)),
+	status_pill_(new QLabel(this)),
+	recipe_status_(new QLabel(this)),
+	clear_recipe_btn_(new QPushButton(tr("Disable Recipe"), this)),
 	protocol_(new QComboBox(this)),
 	pages_(new QStackedWidget(this)),
 	pat_hex_(new QLineEdit(this)),
@@ -116,22 +149,29 @@ PvlaTrigger::PvlaTrigger(QWidget *parent) :
 	par_dec_(new QLineEdit(this)),
 	trigger_line_(new QSlider(Qt::Horizontal, this)),
 	trigger_line_lbl_(new QLabel(this)),
-	hw_enable_(new QCheckBox(tr("Use recipe FPGA stages on Run"), this)),
+	use_pattern_(new QCheckBox(tr("Use pattern (trigger on Protocol / Hex-Dec value)"), this)),
+	hw_enable_(new QCheckBox(tr("Use FPGA stages (1–4 sequential stages)"), this)),
 	n_stages_(new QSpinBox(this)),
+	hw_legend_(new QLabel(this)),
+	hw_warning_lbl_(new QLabel(this)),
 	syncing_(false)
 {
+	for (int c = 0; c < 16; c++) {
+		col_hdr_[c] = new QLabel(tr("D%1").arg(c), this);
+		col_hdr_[c]->setAlignment(Qt::AlignCenter);
+		col_hdr_[c]->setStyleSheet(QStringLiteral("font-weight: bold; color: #333333;"));
+	}
 	for (int s = 0; s < 4; s++) {
 		stage_pmin_[s] = new QLineEdit(QStringLiteral("0"), this);
 		stage_pmax_[s] = new QLineEdit(QStringLiteral("0"), this);
-		for (int c = 0; c < 8; c++) {
+		stage_pmin_[s]->setFixedWidth(48);
+		stage_pmax_[s]->setFixedWidth(48);
+		for (int c = 0; c < 16; c++) {
 			stage_ch_[s][c] = new QComboBox(this);
-			stage_ch_[s][c]->addItems(QStringList()
-				<< QStringLiteral("x") << QStringLiteral("0")
-				<< QStringLiteral("1") << QStringLiteral("r")
-				<< QStringLiteral("f") << QStringLiteral("e"));
+			populate_trigger_combo(stage_ch_[s][c]);
 		}
 	}
-	setWindowTitle(tr("PVLA pattern / decoder trigger"));
+	setWindowTitle(tr("PVLA Trigger (%1-bit, D0–D%2)").arg(active_width_).arg(active_width_ - 1));
 	setWindowFlags(windowFlags() | Qt::Tool);
 	setModal(false);
 
@@ -145,7 +185,7 @@ PvlaTrigger::PvlaTrigger(QWidget *parent) :
 	uart_pin_->addItem(QStringLiteral("tx"));
 
 	pages_->addWidget(hex_dec_page(
-		tr("Any 8-bit value on the packed Parallel bus (1 byte/sample)."),
+		tr("Pattern value match on the active channels (used when Use pattern is checked)."),
 		pat_hex_, pat_dec_));
 
 	QWidget *i2c = new QWidget;
@@ -183,10 +223,27 @@ PvlaTrigger::PvlaTrigger(QWidget *parent) :
 	trigger_line_->setValue(50);
 	trigger_line_lbl_->setText(tr("50%"));
 	hw_enable_->setChecked(true);
+	use_pattern_->setChecked(false);
+	use_pattern_->setStyleSheet(QStringLiteral("font-weight: bold;"));
+	hw_enable_->setStyleSheet(QStringLiteral("font-weight: bold;"));
 	n_stages_->setRange(1, 4);
 	n_stages_->setValue(1);
 
+	// Compact top status bar: pill + status text + right-aligned Disable Recipe button (shown only when active)
+	QFrame *status_bar = new QFrame(this);
+	status_bar->setFrameShape(QFrame::StyledPanel);
+	status_bar->setStyleSheet(QStringLiteral(
+		"QFrame { background: #f5f5f5; border: 1px solid #d0d0d0; border-radius: 4px; }"));
+	QHBoxLayout *status_row = new QHBoxLayout(status_bar);
+	status_row->setContentsMargins(8, 6, 8, 6);
+	status_row->setSpacing(8);
+	recipe_status_->setWordWrap(true);
+	status_row->addWidget(status_pill_, 0);
+	status_row->addWidget(recipe_status_, 1);
+	status_row->addWidget(clear_recipe_btn_, 0);
+
 	QFormLayout *form = new QFormLayout;
+	form->addRow(use_pattern_);
 	form->addRow(tr("Protocol"), protocol_);
 	form->addRow(pages_);
 	QHBoxLayout *line_row = new QHBoxLayout;
@@ -195,30 +252,54 @@ PvlaTrigger::PvlaTrigger(QWidget *parent) :
 	form->addRow(tr("Trigger line"), line_row);
 	form->addRow(hw_enable_);
 	form->addRow(tr("FPGA stages"), n_stages_);
+
+	hw_legend_->setText(QString::fromUtf8(
+		"Symbols:  — Ignore  ·  0 Low  ·  1 High  ·  ↑ Rise  ·  ↓ Fall  ·  ↕ Any edge"));
+	hw_legend_->setStyleSheet(QStringLiteral("color: #333333; font-size: 11px;"));
+
 	QGridLayout *hw = new QGridLayout;
-	hw->addWidget(new QLabel(tr("D0–D7 tokens: x 0 1 r f e")), 0, 0, 1, 11);
+	hw->setHorizontalSpacing(4);
+	hw->setVerticalSpacing(4);
+	hw->addWidget(hw_legend_, 0, 0, 1, 21);
+	hw->addWidget(new QLabel(tr("Stage"), this), 1, 0);
+	for (int c = 0; c < 16; c++)
+		hw->addWidget(col_hdr_[c], 1, c + 1);
+	hw->addWidget(new QLabel(tr("pmin"), this), 1, 17);
+	hw->addWidget(new QLabel(tr("pmax"), this), 1, 18);
 	for (int s = 0; s < 4; s++) {
-		hw->addWidget(new QLabel(tr("S%1").arg(s)), s + 1, 0);
-		for (int c = 0; c < 8; c++)
-			hw->addWidget(stage_ch_[s][c], s + 1, c + 1);
-		hw->addWidget(new QLabel(tr("pmin")), s + 1, 9);
-		hw->addWidget(stage_pmin_[s], s + 1, 10);
-		hw->addWidget(new QLabel(tr("pmax")), s + 1, 11);
-		hw->addWidget(stage_pmax_[s], s + 1, 12);
+		hw->addWidget(new QLabel(tr("S%1").arg(s), this), s + 2, 0);
+		for (int c = 0; c < 16; c++)
+			hw->addWidget(stage_ch_[s][c], s + 2, c + 1);
+		hw->addWidget(stage_pmin_[s], s + 2, 17);
+		hw->addWidget(stage_pmax_[s], s + 2, 18);
 	}
 	form->addRow(hw);
-	form->addRow(new QLabel(tr(
+
+	hw_warning_lbl_->setWordWrap(true);
+	form->addRow(hw_warning_lbl_);
+
+	QLabel *footer = new QLabel(tr(
 		"One-shot Run (existing Run/Stop). Native PulseView channel "
 		"triggers also map to FPGA CFG. Decoder match stays host-side. "
-		"fx2lafw and SLogic keep stock USB backends.")));
+		"fx2lafw and SLogic keep stock USB backends."), this);
+	footer->setWordWrap(true);
+	footer->setStyleSheet(QStringLiteral("color: #555555; font-size: 11px;"));
+	form->addRow(footer);
 
 	QDialogButtonBox *box = new QDialogButtonBox(
 		QDialogButtonBox::Save | QDialogButtonBox::Close, this);
 	connect(box, &QDialogButtonBox::accepted, this, &PvlaTrigger::save_recipe);
+	connect(clear_recipe_btn_, &QPushButton::clicked, this, &PvlaTrigger::clear_recipe);
 	connect(box, &QDialogButtonBox::rejected, this, &QDialog::close);
 	connect(protocol_, QOverload<int>::of(&QComboBox::currentIndexChanged),
 		this, &PvlaTrigger::on_protocol_changed);
 	connect(trigger_line_, &QSlider::valueChanged, this, &PvlaTrigger::on_ratio_changed);
+	connect(use_pattern_, &QCheckBox::toggled, this, &PvlaTrigger::on_use_pattern_toggled);
+	connect(hw_enable_, &QCheckBox::toggled, this, &PvlaTrigger::on_hw_enable_toggled);
+	for (int c = 0; c < 16; c++) {
+		connect(stage_ch_[0][c], QOverload<int>::of(&QComboBox::currentIndexChanged),
+			this, &PvlaTrigger::update_hw_notice);
+	}
 
 	auto bind_pair = [this](QLineEdit *hex, QLineEdit *dec) {
 		connect(hex, &QLineEdit::editingFinished, this, [this, hex, dec]() {
@@ -236,6 +317,7 @@ PvlaTrigger::PvlaTrigger(QWidget *parent) :
 	bind_pair(par_hex_, par_dec_);
 
 	QVBoxLayout *root = new QVBoxLayout(this);
+	root->addWidget(status_bar);
 	root->addLayout(form);
 	root->addWidget(box);
 	setLayout(root);
@@ -246,17 +328,151 @@ PvlaTrigger::PvlaTrigger(QWidget *parent) :
 	set_pair(spi_hex_, spi_dec_, 0x54);
 	set_pair(uart_hex_, uart_dec_, 0x54);
 	set_pair(par_hex_, par_dec_, 0x54);
+
+	apply_width_visibility();
 	load_recipe();
+	update_recipe_status();
+	update_hw_notice();
+}
+
+void PvlaTrigger::apply_width_visibility()
+{
+	for (int c = 0; c < 16; c++) {
+		const bool vis = (c < active_width_);
+		col_hdr_[c]->setVisible(vis);
+		for (int s = 0; s < 4; s++)
+			stage_ch_[s][c]->setVisible(vis);
+	}
+}
+
+void PvlaTrigger::on_use_pattern_toggled(bool on)
+{
+	if (syncing_)
+		return;
+	if (on && hw_enable_->isChecked()) {
+		syncing_ = true;
+		hw_enable_->setChecked(false);
+		syncing_ = false;
+	}
+	update_hw_notice();
+}
+
+void PvlaTrigger::on_hw_enable_toggled(bool on)
+{
+	if (syncing_)
+		return;
+	if (on && use_pattern_->isChecked()) {
+		syncing_ = true;
+		use_pattern_->setChecked(false);
+		syncing_ = false;
+	}
+	update_hw_notice();
+}
+
+void PvlaTrigger::apply_mode_enable()
+{
+	const bool pat = use_pattern_->isChecked();
+	const bool stg = hw_enable_->isChecked();
+	protocol_->setEnabled(pat);
+	pages_->setEnabled(pat);
+	n_stages_->setEnabled(stg);
+	hw_legend_->setEnabled(stg);
+	for (int s = 0; s < 4; s++) {
+		stage_pmin_[s]->setEnabled(stg);
+		stage_pmax_[s]->setEnabled(stg);
+		for (int c = 0; c < 16; c++)
+			stage_ch_[s][c]->setEnabled(stg);
+	}
+}
+
+int PvlaTrigger::pattern_value() const
+{
+	const QString proto = protocol_->currentData().toString();
+	QLineEdit *hex = pat_hex_;
+	if (proto == QStringLiteral("spi"))
+		hex = spi_hex_;
+	else if (proto == QStringLiteral("uart"))
+		hex = uart_hex_;
+	else if (proto == QStringLiteral("parallel"))
+		hex = par_hex_;
+	else if (proto == QStringLiteral("i2c"))
+		hex = i2c_data_hex_;
+	bool ok = false;
+	const int n = parse_u8(hex->text(), &ok);
+	return ok ? n : 0x54;
 }
 
 void PvlaTrigger::on_protocol_changed(int index)
 {
 	pages_->setCurrentIndex(index);
+	update_hw_notice();
 }
 
 void PvlaTrigger::on_ratio_changed(int value)
 {
 	trigger_line_lbl_->setText(tr("%1%").arg(value));
+}
+
+void PvlaTrigger::update_hw_notice()
+{
+	apply_mode_enable();
+	const bool pat = use_pattern_->isChecked();
+	const bool stg = hw_enable_->isChecked();
+
+	if (!pat && !stg) {
+		hw_warning_lbl_->setText(tr(
+			"Neither checked: Saving disables the recipe (normal PulseView channel triggers apply)."));
+		hw_warning_lbl_->setStyleSheet(QStringLiteral(
+			"background: #eeeeee; color: #333333; padding: 4px 6px; border-radius: 3px;"));
+		return;
+	}
+
+	if (pat) {
+		const QString proto = protocol_->currentData().toString();
+		const int bits = (active_width_ < 8) ? active_width_ : 8;
+		const int raw = pattern_value();
+		const int val = raw & ((1 << bits) - 1);
+		QString chans = (bits == active_width_)
+			? tr("D0–D%1").arg(active_width_ - 1)
+			: tr("D0–D%1 (D%2–D%3 ignored)").arg(bits - 1).arg(bits).arg(active_width_ - 1);
+		QString txt = tr("Active on Run: Pattern match 0x%1 (decimal %2) on %3")
+			.arg(val, 2, 16, QLatin1Char('0')).arg(val).arg(chans);
+		txt.replace(QStringLiteral("0X"), QStringLiteral("0x"));
+		// keep the 0x prefix lowercase
+		const int px = txt.indexOf(QStringLiteral("0x"), 0, Qt::CaseInsensitive);
+		if (px >= 0)
+			txt.replace(px, 2, QStringLiteral("0x"));
+		if (proto != QStringLiteral("pattern"))
+			txt += tr(" — %1 value").arg(proto);
+		if (val != raw)
+			txt += tr(" (0x%1 masked to %2 bits)").arg(raw, 2, 16, QLatin1Char('0')).arg(bits);
+		hw_warning_lbl_->setText(txt);
+		hw_warning_lbl_->setStyleSheet(QStringLiteral(
+			"background: #e3f2fd; color: #0d47a1; padding: 4px 6px; border-radius: 3px; font-weight: bold;"));
+		return;
+	}
+
+	bool all_ignore = true;
+	for (int c = 0; c < active_width_; c++) {
+		if (stage_ch_[0][c]->currentData().toString() != QStringLiteral("x")) {
+			all_ignore = false;
+			break;
+		}
+	}
+	if (all_ignore) {
+		hw_warning_lbl_->setText(QString::fromUtf8(
+			"All Stage 0 channels are set to — (Ignore): Run will trigger immediately (no wait). "
+			"Pick 0, 1, ↑, ↓, or ↕ on at least one channel to wait for a trigger."));
+		hw_warning_lbl_->setStyleSheet(QStringLiteral(
+			"background: #fff3e0; color: #e65100; padding: 4px 6px; border-radius: 3px; font-weight: bold;"));
+	} else {
+		hw_warning_lbl_->setText(tr(
+			"Active on Run: FPGA stages (%1 stage%2) across active channels D0–D%3.")
+			.arg(n_stages_->value()).arg(n_stages_->value() == 1 ? QString() : QStringLiteral("s"))
+			.arg(active_width_ - 1));
+		hw_warning_lbl_->setStyleSheet(QStringLiteral(
+			"background: #e8f5e9; color: #1b5e20; padding: 4px 6px; border-radius: 3px;"));
+	}
 }
 
 int PvlaTrigger::parse_u8(const QString &text, bool *ok)
@@ -298,6 +514,7 @@ void PvlaTrigger::sync_hex_dec(QLineEdit *hex, QLineEdit *dec, bool from_hex)
 	syncing_ = true;
 	set_pair(hex, dec, n);
 	syncing_ = false;
+	update_hw_notice();
 }
 
 QString PvlaTrigger::recipe_path() const
@@ -341,7 +558,20 @@ void PvlaTrigger::load_recipe()
 		uart_pin_->setCurrentIndex(pin);
 	set_pair(par_hex_, par_dec_, u8_from_json(
 		o.value(QStringLiteral("parallel")).toObject().value(QStringLiteral("value")), 0x54));
-	hw_enable_->setChecked(o.value(QStringLiteral("hw_enable")).toBool(true));
+	const bool hw_on = o.value(QStringLiteral("hw_enable")).toBool(true);
+	const bool saved_pattern = o.value(QStringLiteral("use_pattern")).toBool(false) ||
+		o.value(QStringLiteral("mode")).toString() == QStringLiteral("pattern");
+	// Legacy: hw_enable false + protocol pattern was the old "pattern byte" recipe.
+	const bool legacy_pattern = !hw_on && proto == QStringLiteral("pattern");
+	syncing_ = true;
+	if (saved_pattern || legacy_pattern) {
+		use_pattern_->setChecked(true);
+		hw_enable_->setChecked(false);
+	} else {
+		use_pattern_->setChecked(false);
+		hw_enable_->setChecked(hw_on);
+	}
+	syncing_ = false;
 	const QJsonArray stages = o.value(QStringLiteral("hw_stages")).toArray();
 	if (!stages.isEmpty())
 		n_stages_->setValue(qBound(1, stages.size(), 4));
@@ -349,14 +579,14 @@ void PvlaTrigger::load_recipe()
 		const QJsonObject st = stages.at(s).toObject();
 		QJsonArray ch = st.value(QStringLiteral("ch")).toArray();
 		QString spec = st.value(QStringLiteral("ch")).toString();
-		for (int c = 0; c < 8; c++) {
+		for (int c = 0; c < 16; c++) {
 			QString tok = QStringLiteral("x");
 			if (!ch.isEmpty() && c < ch.size())
 				tok = ch.at(c).toString(QStringLiteral("x"));
 			else if (c < spec.size())
 				tok = spec.mid(c, 1);
-			const int idx = stage_ch_[s][c]->findText(tok);
-			stage_ch_[s][c]->setCurrentIndex(idx >= 0 ? idx : 0);
+			const int cidx = stage_ch_[s][c]->findData(tok.toLower());
+			stage_ch_[s][c]->setCurrentIndex(cidx >= 0 ? cidx : 0);
 		}
 		stage_pmin_[s]->setText(QString::number(st.value(QStringLiteral("pulse_min")).toInt(0)));
 		stage_pmax_[s]->setText(QString::number(st.value(QStringLiteral("pulse_max")).toInt(0)));
@@ -365,6 +595,17 @@ void PvlaTrigger::load_recipe()
 
 void PvlaTrigger::save_recipe()
 {
+	if (!use_pattern_->isChecked() && !hw_enable_->isChecked()) {
+		// Neither source selected: saving disables the recipe.
+		const QString path = recipe_path();
+		if (QFile::exists(path) && !QFile::remove(path)) {
+			QMessageBox::warning(this, tr("PVLA trigger"),
+				tr("Could not remove %1").arg(path));
+			return;
+		}
+		close();
+		return;
+	}
 	bool ok = false;
 	auto need = [this, &ok](QLineEdit *hex) {
 		const int n = parse_u8(hex->text(), &ok);
@@ -404,12 +645,32 @@ void PvlaTrigger::save_recipe()
 	uart_o.insert(QStringLiteral("pin"), uart_pin_->currentText());
 	QJsonObject par_o;
 	par_o.insert(QStringLiteral("value"), u8_obj(par));
+	const bool use_pattern = use_pattern_->isChecked();
 	QJsonArray hw_stages;
-	const int nst = n_stages_->value();
-	for (int s = 0; s < nst; s++) {
+	if (use_pattern) {
+		/* One hardware level stage built from the pattern value, masked to
+		 * the active width (4-bit: D0-D3, 8/16-bit: D0-D7). Written as
+		 * hw_stages with hw_enable true so the driver programs the FPGA. */
+		const int bits = (active_width_ < 8) ? active_width_ : 8;
+		const int val = pattern_value();
 		QJsonArray ch;
-		for (int c = 0; c < 8; c++)
-			ch.append(stage_ch_[s][c]->currentText());
+		for (int c = 0; c < active_width_; c++) {
+			if (c < bits)
+				ch.append(((val >> c) & 1) ? QStringLiteral("1") : QStringLiteral("0"));
+			else
+				ch.append(QStringLiteral("x"));
+		}
+		QJsonObject st;
+		st.insert(QStringLiteral("ch"), ch);
+		st.insert(QStringLiteral("pulse_min"), 0);
+		st.insert(QStringLiteral("pulse_max"), 0);
+		hw_stages.append(st);
+	}
+	const int nst = n_stages_->value();
+	for (int s = 0; !use_pattern && s < nst; s++) {
+		QJsonArray ch;
+		for (int c = 0; c < active_width_; c++)
+			ch.append(stage_ch_[s][c]->currentData().toString());
 		QJsonObject st;
 		st.insert(QStringLiteral("ch"), ch);
 		st.insert(QStringLiteral("pulse_min"), stage_pmin_[s]->text().toInt());
@@ -430,7 +691,8 @@ void PvlaTrigger::save_recipe()
 	o.insert(QStringLiteral("protocol"), protocol_->currentData().toString());
 	o.insert(QStringLiteral("trigger_line_pct"), trigger_line_->value());
 	o.insert(QStringLiteral("pattern"), u8_obj(pat));
-	o.insert(QStringLiteral("hw_enable"), hw_enable_->isChecked());
+	o.insert(QStringLiteral("hw_enable"), true);
+	o.insert(QStringLiteral("use_pattern"), use_pattern);
 	o.insert(QStringLiteral("hw_stages"), hw_stages);
 	o.insert(QStringLiteral("i2c"), i2c);
 	o.insert(QStringLiteral("spi"), spi_o);
@@ -445,7 +707,49 @@ void PvlaTrigger::save_recipe()
 		return;
 	}
 	f.write(QJsonDocument(o).toJson());
+	update_recipe_status();
 	close();
+}
+
+void PvlaTrigger::clear_recipe()
+{
+	const QString path = recipe_path();
+	if (QFile::exists(path) && !QFile::remove(path)) {
+		QMessageBox::warning(this, tr("PVLA trigger"),
+			tr("Could not remove %1").arg(path));
+		return;
+	}
+	update_recipe_status();
+}
+
+void PvlaTrigger::update_recipe_status()
+{
+	const bool active = QFile::exists(recipe_path());
+	if (active) {
+		status_pill_->setText(tr("PVLA Recipe ACTIVE"));
+		status_pill_->setStyleSheet(QStringLiteral(
+			"background: #2e7d32; color: white; font-weight: bold; "
+			"padding: 2px 8px; border-radius: 3px;"));
+		recipe_status_->setText(tr("Saved recipe overrides normal PulseView triggers on Run."));
+		recipe_status_->setStyleSheet(QStringLiteral("color: #1b5e20;"));
+	} else {
+		status_pill_->setText(tr("Normal PulseView triggers"));
+		status_pill_->setStyleSheet(QStringLiteral(
+			"background: #e0e0e0; color: #333333; font-weight: bold; "
+			"padding: 2px 8px; border-radius: 3px;"));
+		recipe_status_->setText(tr(
+			"No recipe saved — D0–D%1 channel triggers and Capture ratio apply.")
+			.arg(active_width_ - 1));
+		recipe_status_->setStyleSheet(QStringLiteral("color: #555555;"));
+	}
+	clear_recipe_btn_->setVisible(active);
+}
+
+void PvlaTrigger::showEvent(QShowEvent *event)
+{
+	QDialog::showEvent(event);
+	update_recipe_status();
+	update_hw_notice();
 }
 
 } // namespace dialogs

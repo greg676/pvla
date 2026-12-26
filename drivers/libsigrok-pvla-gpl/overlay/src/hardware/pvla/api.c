@@ -45,16 +45,19 @@ static const int32_t trigger_matches[] = {
 	SR_TRIGGER_EDGE,
 };
 
-/* Advertised 8-channel set. FPGA rate is the SRAM bitstream; this stamps PulseView. */
+/* Runtime-switchable modes: 4-ch @ 400 MHz, 8-ch @ 200 MHz, 16-ch @ 100/50/25/10 MHz. */
 static const uint64_t samplerates[] = {
+	SR_MHZ(10),
 	SR_MHZ(25),
 	SR_MHZ(50),
 	SR_MHZ(100),
 	SR_MHZ(200),
+	SR_MHZ(400),
 };
 
 static const char *channel_names[] = {
 	"D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7",
+	"D8", "D9", "D10", "D11", "D12", "D13", "D14", "D15",
 };
 
 static GSList *scan(struct sr_dev_driver *di, GSList *options)

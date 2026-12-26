@@ -4,6 +4,35 @@ How to arm, trigger, and capture with the PVLA FPGA trigger engine from
 PulseView, `sigrok-cli-pvla`, and the standalone Python host tool.
 Everything below was checked against the code at `main` (`425f7c7`).
 
+## Runtime Capture Width & Sample Rate Switching
+
+PVLA exposes all **16 logic channels (`D0`–`D15`)** and switches capture width and sample rate dynamically at runtime via `CFG` (`0x03`) — no bitstream rebuild required. Selecting a sample rate in PulseView or `sigrok-cli-pvla` automatically configures the FPGA mode and divider:
+
+| Sample Rate | Capture Width | Active Channels | Packing (`spw`) | Max BRAM Window (16 RAMB36) | `CFG` Mode / Div |
+|---|---|---|---|---|---|
+| **400 MHz** | 4-bit | `D0`–`D3` | 8 samples / 32-bit word | 131,072 samples | `width_mode=1`, `rate_div=0` |
+| **200 MHz** | 8-bit | `D0`–`D7` | 4 samples / 32-bit word | 65,536 samples | `width_mode=0`, `rate_div=0` |
+| **100 MHz** | 16-bit | `D0`–`D15` | 2 samples / 32-bit word | 32,768 samples | `width_mode=2`, `rate_div=0` |
+| **50 MHz** | 16-bit | `D0`–`D15` | 2 samples / 32-bit word | 32,768 samples | `width_mode=2`, `rate_div=1` |
+| **25 MHz** | 16-bit | `D0`–`D15` | 2 samples / 32-bit word | 32,768 samples | `width_mode=2`, `rate_div=2` |
+| **10 MHz** | 16-bit | `D0`–`D15` | 2 samples / 32-bit word | 32,768 samples | `width_mode=2`, `rate_div=3` |
+
+Example `sigrok-cli-pvla` commands across all three width modes:
+
+```bash
+# 4-bit @ 400 MS/s with hardware trigger on D0..D3
+sigrok-cli-pvla -d pvla --config samplerate=400M:captureratio=50 --triggers D0=1,D1=1,D2=0,D3=1 --samples 16384 -o cap_400m.sr
+
+# 8-bit @ 200 MS/s with hardware trigger on D0..D7
+sigrok-cli-pvla -d pvla --config samplerate=200M:captureratio=50 --triggers D0=0,D1=1,D2=0,D3=1,D4=1,D5=0,D6=1,D7=0 --samples 16384 -o cap_200m.sr
+
+# 16-bit @ 100 MS/s with hardware trigger including upper channels D8..D15
+sigrok-cli-pvla -d pvla --config samplerate=100M:captureratio=50 --triggers D0=1,D8=1 --samples 16384 -o cap_100m.sr
+
+# 16-bit @ 10 MS/s divider rate
+sigrok-cli-pvla -d pvla --config samplerate=10M --samples 8192 -o cap_10m.sr
+```
+
 ## Overview and hardware capabilities
 
 | Feature | Detail |
@@ -120,7 +149,9 @@ Note that the popup always writes the default path, while the driver reads
    toolbar button (shown only when the `pvla` device is connected). In the
    **PVLA pattern / decoder trigger** window:
    - **Trigger line** slider 0–100 %.
-   - **Use recipe FPGA stages on Run** checkbox (`hw_enable`).
+   - **Use pattern (trigger on Protocol / Hex-Dec value)** checkbox (`use_pattern`): mutually exclusive with FPGA stages. Saving writes one hardware level stage built from the pattern value, masked to the active width (4-bit: D0–D3; 8/16-bit: D0–D7, D8–D15 ignored), with `hw_enable: true` and `use_pattern: true`, so Run triggers the FPGA on that value.
+   - **Use FPGA stages (1–4 sequential stages)** checkbox (`hw_enable`).
+   - With **neither** box checked, **Save** removes the recipe file, so normal PulseView channel triggers apply.
    - **FPGA stages** 1–4, rows **S0–S3**, each with D0–D7 tokens `x 0 1 r f e`,
      **pmin** and **pmax**.
    - **Save** writes `~/.local/share/pulseview/pvla-trigger-recipe.json`.

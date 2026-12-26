@@ -191,7 +191,8 @@ static int d3xx_ensure(void)
 	return d3xx_bind(&d3xx_shared);
 }
 
-static void send_logic(const struct sr_dev_inst *sdi, void *data, size_t length)
+static void send_logic(const struct sr_dev_inst *sdi, const uint16_t *samples,
+		       size_t n_samples)
 {
 	struct sr_datafeed_packet packet;
 	struct sr_datafeed_logic logic;
@@ -199,12 +200,12 @@ static void send_logic(const struct sr_dev_inst *sdi, void *data, size_t length)
 	size_t n;
 
 	devc = sdi->priv;
-	if (!length)
+	if (!samples || !n_samples)
 		return;
 
-	n = length;
+	n = n_samples;
 	if (devc->limit_samples &&
-	    devc->samples_sent + n / 1 > devc->limit_samples)
+	    devc->samples_sent + n > devc->limit_samples)
 		n = (size_t)(devc->limit_samples - devc->samples_sent);
 
 	if (!n)
@@ -212,9 +213,9 @@ static void send_logic(const struct sr_dev_inst *sdi, void *data, size_t length)
 
 	packet.type = SR_DF_LOGIC;
 	packet.payload = &logic;
-	logic.length = n;
-	logic.unitsize = 1;
-	logic.data = data;
+	logic.length = n * sizeof(uint16_t);
+	logic.unitsize = sizeof(uint16_t);
+	logic.data = (void *)samples;
 	sr_session_send(sdi, &packet);
 	devc->samples_sent += n;
 }
@@ -593,16 +594,19 @@ static int build_capture_cfg(const struct sr_dev_inst *sdi, struct pvla_cfg *cfg
 	int i;
 
 	pvla_cfg_clear(cfg);
+	pvla_mode_for_samplerate(devc->cur_samplerate, &cfg->width_mode, &cfg->rate_div);
+	devc->width_mode = cfg->width_mode;
+	devc->rate_div = cfg->rate_div;
 	cfg->pct = (int)devc->capture_ratio;
-	pvla_window_from_ratio(devc->limit_samples, cfg->pct,
-			       &cfg->pretrig, &cfg->posttrig);
+	pvla_window_from_ratio_mode(devc->limit_samples, cfg->pct, cfg->width_mode,
+				    &cfg->pretrig, &cfg->posttrig);
 
 	pvla_cfg_clear(&recipe);
 	recipe_used = load_recipe_cfg(&recipe);
 	if (recipe_used)
 		cfg->pct = recipe.pct;
-	pvla_window_from_ratio(devc->limit_samples, cfg->pct,
-			       &cfg->pretrig, &cfg->posttrig);
+	pvla_window_from_ratio_mode(devc->limit_samples, cfg->pct, cfg->width_mode,
+				    &cfg->pretrig, &cfg->posttrig);
 
 	trig_n = cfg_from_session_trigger(sdi, cfg);
 	if (trig_n < 0)
@@ -627,17 +631,21 @@ static int build_capture_cfg(const struct sr_dev_inst *sdi, struct pvla_cfg *cfg
 		}
 	}
 	if (cfg->immediate) {
+		uint32_t max_post = pvla_max_samples_for_width(cfg->width_mode)
+			- pvla_spw_for_width(cfg->width_mode);
 		/*
 		 * Immediate mode: the FPGA dumps no pre-trigger samples
 		 * (window = trigger word + post). Ask for the whole requested
 		 * sample count after the trigger so --samples is delivered.
 		 */
 		cfg->pretrig = 0;
-		if (devc->limit_samples)
-			cfg->posttrig = (uint32_t)devc->limit_samples;
+		if (devc->limit_samples) {
+			cfg->posttrig = (devc->limit_samples > max_post) ?
+				max_post : (uint32_t)devc->limit_samples;
+		}
 	}
 	devc->pretrig = cfg->pretrig;
-	devc->dump_need = pvla_dump_bytes(cfg->pretrig, cfg->posttrig);
+	devc->dump_need = pvla_dump_bytes_mode(cfg->pretrig, cfg->posttrig, cfg->width_mode);
 	/* FPGA pads the dump tail up to the next 4 KiB FT601 block. */
 	devc->dump_wire = devc->use_d3xx ?
 		((devc->dump_need + PVLA_CHUNK_BYTES - 1u) & ~(uint32_t)(PVLA_CHUNK_BYTES - 1u)) :
@@ -857,32 +865,48 @@ static void d3xx_schedule_stop(const struct sr_dev_inst *sdi)
 static void deliver_capture(const struct sr_dev_inst *sdi, const struct pvla_status *st)
 {
 	struct dev_context *devc = sdi->priv;
-	uint32_t n, idx;
+	uint32_t n_bytes, n_samples, idx;
+	size_t max_samp;
+	uint16_t *samples;
 	int emit_trig = 0;
 
 	if (devc->delivered)
 		return;
 	devc->delivered = 1;
-	n = devc->dump_got;
-	if (n > devc->dump_need)
-		n = devc->dump_need;	/* drop the 4 KiB tail padding */
-	if (devc->limit_samples && n > devc->limit_samples)
-		n = (uint32_t)devc->limit_samples;
-	if (!devc->dump_buf || n == 0)
+	n_bytes = devc->dump_got;
+	if (n_bytes > devc->dump_need)
+		n_bytes = devc->dump_need;	/* drop the 4 KiB tail padding */
+	if (!devc->dump_buf || n_bytes == 0)
 		return;
+
+	max_samp = (devc->width_mode == PVLA_WIDTH_4) ? (size_t)n_bytes * 2u :
+		   (devc->width_mode == PVLA_WIDTH_16) ? (size_t)n_bytes / 2u :
+		   (size_t)n_bytes;
+	if (max_samp == 0)
+		return;
+	samples = g_malloc(max_samp * sizeof(uint16_t));
+	n_samples = (uint32_t)pvla_unpack_samples_u16(devc->dump_buf, n_bytes,
+						      devc->width_mode, samples, max_samp);
+	if (devc->limit_samples && n_samples > devc->limit_samples)
+		n_samples = (uint32_t)devc->limit_samples;
+	if (n_samples == 0) {
+		g_free(samples);
+		return;
+	}
 
 	idx = 0;
 	if (st && (st->locked || st->dumped)) {
-		idx = pvla_clamp_trigger_index(st->trigger_index, n, devc->pretrig);
+		idx = pvla_clamp_trigger_index(st->trigger_index, n_samples, devc->pretrig);
 		emit_trig = 1;
 	}
 	if (emit_trig && idx > 0)
-		send_logic(sdi, devc->dump_buf, idx);
+		send_logic(sdi, samples, idx);
 	if (emit_trig)
 		send_trigger(sdi);
-	if (!emit_trig || idx < n)
-		send_logic(sdi, devc->dump_buf + (emit_trig ? idx : 0),
-			   emit_trig ? (n - idx) : n);
+	if (!emit_trig || idx < n_samples)
+		send_logic(sdi, samples + (emit_trig ? idx : 0),
+			   emit_trig ? (n_samples - idx) : n_samples);
+	g_free(samples);
 }
 
 static int capture_poll(int fd, int revents, void *cb_data)
