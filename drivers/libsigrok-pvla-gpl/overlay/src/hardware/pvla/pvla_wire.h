@@ -41,6 +41,10 @@
 #define PVLA_WIRE_CHANNELS	16
 #define PVLA_WIRE_MAX_STAGES	4
 #define PVLA_WIRE_SPW		4	/* 8-ch packing: 4 samples / USB word */
+#define PVLA_WIDTH_8		0	/* 8-bit @ 200 MS/s (4 samples/word) */
+#define PVLA_WIDTH_4		1	/* 4-bit @ 400 MS/s (8 samples/word) */
+#define PVLA_WIDTH_16		2	/* 16-bit @ 100/50/25/10 MS/s (2 samples/word) */
+#define PVLA_BRAM_WORDS		16384u
 #define PVLA_WIRE_STATUS_WORDS	4
 #define PVLA_WIRE_STATUS_BYTES	16
 #define PVLA_WIRE_CFG_MAX_BYTES	(4 * (3 + 3 * PVLA_WIRE_MAX_STAGES))
@@ -66,6 +70,8 @@ struct pvla_cfg {
 	int n_stages;
 	int immediate;
 	int pct;
+	int width_mode;
+	int rate_div;
 	uint32_t pretrig;
 	uint32_t posttrig;
 	struct pvla_stage stages[PVLA_WIRE_MAX_STAGES];
@@ -90,6 +96,15 @@ void pvla_pack_out_cmd(uint8_t out[4], int opcode, int pattern, int pct);
 int pvla_cfg_word_count(int n_stages, int immediate);
 int pvla_pack_cfg(uint8_t *out, size_t out_len, const struct pvla_cfg *cfg);
 int pvla_unpack_cfg_header(uint32_t word, int *pct, int *immediate, int *n_stages);
+int pvla_unpack_cfg_mode(uint32_t word, int *width_mode, int *rate_div);
+uint32_t pvla_spw_for_width(int width_mode);
+uint32_t pvla_max_samples_for_width(int width_mode);
+void pvla_mode_for_samplerate(uint64_t samplerate_hz, int *width_mode, int *rate_div);
+void pvla_window_from_ratio_mode(uint64_t limit_samples, int pct, int width_mode,
+				 uint32_t *pretrig, uint32_t *posttrig);
+uint32_t pvla_dump_bytes_mode(uint32_t pretrig, uint32_t posttrig, int width_mode);
+size_t pvla_unpack_samples_u16(const uint8_t *raw, size_t raw_bytes, int width_mode,
+			       uint16_t *out, size_t max_samples);
 
 uint32_t pvla_encode_level_word(const uint8_t *levels, int n);
 uint32_t pvla_encode_edge_word(const uint8_t *edges, int n);

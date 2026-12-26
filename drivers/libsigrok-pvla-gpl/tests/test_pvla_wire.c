@@ -176,6 +176,54 @@ int main(void)
 			return fail("recipe stage1 pulse");
 	}
 
+	/* Runtime width_mode / rate_div encoding & 4/8/16-bit unpacking */
+	{
+		int wm = -1, rd = -1;
+		uint8_t raw4[4] = {0x10, 0x32, 0x54, 0x76};
+		uint8_t raw8[4] = {0x11, 0x22, 0x33, 0x44};
+		uint8_t raw16[4] = {0x34, 0x12, 0x78, 0x56};
+		uint16_t u16[8];
+		size_t got;
+
+		pvla_mode_for_samplerate(400000000ULL, &wm, &rd);
+		if (wm != PVLA_WIDTH_4 || rd != 0)
+			return fail("400 MHz mode map");
+		pvla_mode_for_samplerate(200000000ULL, &wm, &rd);
+		if (wm != PVLA_WIDTH_8 || rd != 0)
+			return fail("200 MHz mode map");
+		pvla_mode_for_samplerate(100000000ULL, &wm, &rd);
+		if (wm != PVLA_WIDTH_16 || rd != 0)
+			return fail("100 MHz mode map");
+		pvla_mode_for_samplerate(10000000ULL, &wm, &rd);
+		if (wm != PVLA_WIDTH_16 || rd != 3)
+			return fail("10 MHz mode map");
+
+		pvla_cfg_clear(&cfg);
+		cfg.immediate = 1;
+		cfg.width_mode = PVLA_WIDTH_16;
+		cfg.rate_div = 3;
+		n = pvla_pack_cfg(blob, sizeof(blob), &cfg);
+		if (n != 12)
+			return fail("CFG immediate 16-bit length");
+		if (pvla_unpack_cfg_mode(u32le(blob), &wm, &rd) != 0 || wm != PVLA_WIDTH_16 || rd != 3)
+			return fail("CFG mode unpack");
+
+		got = pvla_unpack_samples_u16(raw4, 4, PVLA_WIDTH_4, u16, 8);
+		if (got != 8 || u16[0] != 0 || u16[1] != 1 || u16[6] != 6 || u16[7] != 7)
+			return fail("4-bit unpack");
+		got = pvla_unpack_samples_u16(raw8, 4, PVLA_WIDTH_8, u16, 8);
+		if (got != 4 || u16[0] != 0x11 || u16[3] != 0x44)
+			return fail("8-bit unpack");
+		got = pvla_unpack_samples_u16(raw16, 4, PVLA_WIDTH_16, u16, 8);
+		if (got != 2 || u16[0] != 0x1234 || u16[1] != 0x5678)
+			return fail("16-bit unpack");
+
+		if (pvla_dump_bytes_mode(256, 256, PVLA_WIDTH_4) != (32u + 1u + 32u) * 4u)
+			return fail("4-bit dump bytes");
+		if (pvla_dump_bytes_mode(64, 64, PVLA_WIDTH_16) != (32u + 1u + 32u) * 4u)
+			return fail("16-bit dump bytes");
+	}
+
 	puts("PASS pvla wire CFG/ARM/QUERY/ABORT + status + trigger index");
 	return 0;
 }

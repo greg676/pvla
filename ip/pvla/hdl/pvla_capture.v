@@ -1,17 +1,21 @@
 `timescale 1ns / 1ps
-// PVLA capture: all three packers live (4/8/16), mux by width, then
-// circular pre-trigger BRAM -> Lucid WR PHY. MMCM 400/200/100 clocks
-// the nibble / byte / halfword shifters.
+// PVLA capture: runtime-switchable 4-bit @ 400 MS/s, 8-bit @ 200 MS/s,
+// and 16-bit @ 100/50/25/10 MS/s via CFG (0x03), feeding a circular
+// pre-trigger BRAM -> FT601 245 Sync FIFO (with 4 KiB block padding).
+//
+// Clocking architecture (zero BUFGMUX cascades, zero Place 30-120):
+//   - Core capture, 16-ch sequential trigger, packers, and BRAM write
+//     run on a single fixed 200 MHz clock (samp_clk = clk200 from MMCM).
+//   - 16-bit @ 100/50/25/10 MS/s and 8-bit @ 200/100/50/20 MS/s use a
+//     synchronous clock-enable divider on clk200.
+//   - 4-bit @ 400 MS/s uses a minimal synchronous clk400 -> clk200 2:1
+//     deserializer (~18 FFs, 0 LUTs on crossing) delivering 2 nibbles
+//     per clk200 cycle (8 bits/cycle = 400 MS/s) to u_pack8 and u_trig.
 //
 // C_PHY=0 FT601  — ft601_sync_fifo, TX_BURST_WORDS=1024
 //                  C_PAD_MODE 0 = IOBUF 245: host OUT CFG/ARM/QUERY/ABORT,
 //                  dump the captured window, status IN, stop.
 // C_PHY=1 STREAM — 32-bit AXI-Stream master
-//
-// One sample per samp_clk/C_SAMPLE_DIV. N samples fill one 32-bit USB word.
-// Sequential hardware trigger (1–4 stages) runs on unpacked samples.
-// Circular BRAM holds the pre-trigger window; dump starts only after freeze.
-// Does not touch DDR3 / MIG. Does not use freeze-dump bank flags.
 module pvla_capture #(
     parameter integer C_PHY             = 0,
     parameter integer C_HAS_AXI         = 0,
@@ -74,16 +78,21 @@ module pvla_capture #(
     localparam integer CMD_TRIG = 3;
     localparam integer CMD_ABRT = 4;
     localparam integer DIV      = (C_SAMPLE_DIV < 1) ? 1 : C_SAMPLE_DIV;
-    localparam integer SPW      = (C_NUM_CH == 4) ? 8 : (C_NUM_CH == 16) ? 2 : 4;
     localparam integer STAGES   = (C_TRIG_STAGES < 1) ? 1 :
                                   (C_TRIG_STAGES > 4) ? 4 : C_TRIG_STAGES;
     localparam integer BRAM_N   = (C_PRETRIG_BRAM < 4) ? 4 :
                                   (C_PRETRIG_BRAM > 40) ? 40 : C_PRETRIG_BRAM;
     localparam integer DEPTH_W  = BRAM_N * 1024;
+    localparam [1:0]   WMODE_8  = 2'd0;
+    localparam [1:0]   WMODE_4  = 2'd1;
+    localparam [1:0]   WMODE_16 = 2'd2;
+    localparam [1:0]   DEF_WMODE = (C_NUM_CH == 4)  ? WMODE_4  :
+                                   (C_NUM_CH == 16) ? WMODE_16 : WMODE_8;
 
     (* keep = "true" *) wire unused_cfg =
         (C_SAMPLE_MHZ != 0) ^ (C_PRETRIG_SAMPLES != 0) ^ (C_DEFAULT_POST != 0)
-        ^ (C_SAMPLE_CLK_SRC != 0) ^ (C_PAD_MODE != 0) ^ (mmcm_locked != 0);
+        ^ (C_SAMPLE_CLK_SRC != 0) ^ (C_PAD_MODE != 0) ^ (mmcm_locked != 0)
+        ^ (DIV != 0);
 
     localparam [7:0] CMD_MAGIC = 8'h50;
     localparam [7:0] OP_ABORT  = 8'h00;
@@ -96,6 +105,22 @@ module pvla_capture #(
     localparam [2:0] ST_DUMP   = 3'd3;
     localparam [2:0] ST_STATUS = 3'd4;
     localparam [2:0] ST_PAD    = 3'd5;
+
+    // ── host config (cap_clk) ────────────────────────────────────
+    reg [2:0]   n_stages_r;
+    reg         immediate_r;
+    reg [7:0]   pct_r;
+    reg [7:0]   pattern_r;
+    reg [1:0]   width_mode_r;
+    reg [1:0]   rate_div_r;
+    reg [31:0]  pre_samp_r;
+    reg [31:0]  post_samp_r;
+    reg [STAGES*16-1:0] lvl_val_r, lvl_care_r, pw_min_r, pw_max_r;
+    reg [STAGES*32-1:0] edge_r;
+    reg [4:0]   cfg_left;
+    reg [1:0]   cfg_stage;
+    reg [1:0]   cfg_word;
+    reg [4:0]   cfg_len_r;
 
     // ── command / source (sample domain) ─────────────────────────
     reg [1:0]  source_r;
@@ -156,80 +181,199 @@ module pvla_capture #(
     assign armed      = armed_r;
     assign cap_done   = done_r;
 
-    // ── sample strobe: samp_clk / C_SAMPLE_DIV ───────────────────
-    reg [3:0] div_cnt;
-    wire      div_tick = (DIV == 1) || (div_cnt == DIV[3:0] - 4'd1);
+    // ── CDC config into sample domain while idle (stable before ARM) ─
+    (* ASYNC_REG = "TRUE" *) reg [2:0] nst_s1, nst_s2;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] imm_s;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] wm_s1, wm_s2;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] rd_s1, rd_s2;
+    reg [31:0] pre_samp_s;
+    reg [31:0] post_samp_s;
+    reg [15:0] pre_words_s;
+    reg [15:0] post_words_s;
+
+    wire       mode_4bit  = (wm_s2 == WMODE_4);
+    wire       mode_16bit = (wm_s2 == WMODE_16);
+    wire [3:0] spw_s      = mode_4bit  ? 4'd8 :
+                            mode_16bit ? 4'd2 : 4'd4;
+
+    wire [31:0] post_add = mode_4bit  ? (post_samp_s + 32'd7) :
+                           mode_16bit ? (post_samp_s + 32'd1) :
+                                        (post_samp_s + 32'd3);
+    wire [31:0] pre_sh   = mode_4bit  ? {3'd0, pre_samp_s[31:3]} :
+                           mode_16bit ? {1'd0, pre_samp_s[31:1]} :
+                                        {2'd0, pre_samp_s[31:2]};
+    wire [31:0] post_sh  = mode_4bit  ? {3'd0, post_add[31:3]} :
+                           mode_16bit ? {1'd0, post_add[31:1]} :
+                                        {2'd0, post_add[31:2]};
+    wire [15:0] pre_words_w  = imm_s[1] ? 16'd0 :
+                               (pre_sh[31:16] != 16'd0) ? 16'hFFFF : pre_sh[15:0];
+    wire [15:0] post_words_w = (post_sh[31:16] != 16'd0) ? 16'hFFFF : post_sh[15:0];
+
+    always @(posedge samp_clk) begin
+        nst_s1       <= n_stages_r;
+        nst_s2       <= nst_s1;
+        imm_s        <= {imm_s[0], immediate_r};
+        wm_s1        <= width_mode_r;
+        wm_s2        <= wm_s1;
+        rd_s1        <= rate_div_r;
+        rd_s2        <= rd_s1;
+        pre_samp_s   <= pre_samp_r;
+        post_samp_s  <= post_samp_r;
+        pre_words_s  <= pre_words_w;
+        post_words_s <= post_words_w;
+    end
+
+    // ── zero-extend probe_i to 16 bits ───────────────────────────
+    wire [15:0] probe16;
+    generate
+        if (C_NUM_CH >= 16) begin : g_p16
+            assign probe16 = probe_i[15:0];
+        end else begin : g_ppad
+            assign probe16 = {{(16 - C_NUM_CH){1'b0}}, probe_i};
+        end
+    endgenerate
+
+    // ── sample strobe: synchronous divider on clk200 ─────────────
+    reg [4:0] div_max;
+    always @(*) begin
+        if (mode_16bit) begin
+            case (rd_s2)
+                2'd0:    div_max = 5'd1;   // 100 MS/s
+                2'd1:    div_max = 5'd3;   // 50 MS/s
+                2'd2:    div_max = 5'd7;   // 25 MS/s
+                default: div_max = 5'd19;  // 10 MS/s
+            endcase
+        end else if (mode_4bit) begin
+            div_max = 5'd0;                // 400 MS/s via clk400->clk200 2:1
+        end else begin
+            case (rd_s2)
+                2'd0:    div_max = (DIV > 1) ? (DIV[4:0] - 5'd1) : 5'd0; // 200 MS/s
+                2'd1:    div_max = 5'd1;   // 100 MS/s
+                2'd2:    div_max = 5'd3;   // 50 MS/s
+                default: div_max = 5'd9;   // 20 MS/s
+            endcase
+        end
+    end
+
+    reg [4:0] div_cnt;
+    wire      div_tick = (div_cnt == div_max);
 
     always @(posedge samp_clk) begin
         if (samp_rst || !armed_r)
-            div_cnt <= 4'd0;
+            div_cnt <= 5'd0;
         else if (div_tick)
-            div_cnt <= 4'd0;
+            div_cnt <= 5'd0;
         else
-            div_cnt <= div_cnt + 4'd1;
+            div_cnt <= div_cnt + 5'd1;
     end
 
-    wire [C_NUM_CH-1:0] int_sample;
-    wire                int_valid;
-    wire                ext_ce = armed_r && div_tick;
-    wire                pack4_ready, pack8_ready, pack16_ready;
-    wire                pack_ready = (C_NUM_CH == 4)  ? pack4_ready :
-                                     (C_NUM_CH == 16) ? pack16_ready :
-                                                        pack8_ready;
+    wire [15:0] int_sample;
+    wire        int_valid;
+    wire        ext_ce = armed_r && !mode_4bit && div_tick;
+    wire        pack4_ready, pack8_ready, pack16_ready;
+    wire        pack_ready = mode_16bit ? pack16_ready : pack8_ready;
 
     pvla_internal_src #(
-        .C_NUM_CH (C_NUM_CH)
+        .C_NUM_CH (16)
     ) u_src (
         .clk          (samp_clk),
         .rst          (samp_rst || !armed_r),
         .ce           (ext_ce && pack_ready && (C_INPUT_PATH == 0)
                        && (src_eff != SRC_PROBE)),
         .src          (src_eff),
-        .probe_i      (probe_i),
+        .probe_i      (probe16),
         .sample_o     (int_sample),
         .sample_valid (int_valid)
     );
 
-    reg [C_NUM_CH-1:0] probe_r;
-    reg                probe_v;
+    reg [15:0] probe_r;
+    reg        probe_v;
     always @(posedge samp_clk) begin
         if (samp_rst || !armed_r) begin
-            probe_r <= {C_NUM_CH{1'b0}};
+            probe_r <= 16'd0;
             probe_v <= 1'b0;
         end else begin
             probe_v <= 1'b0;
             if (ext_ce && pack_ready && ((C_INPUT_PATH != 0) || (src_eff == SRC_PROBE))) begin
-                probe_r <= probe_i;
+                probe_r <= probe16;
                 probe_v <= 1'b1;
             end
         end
     end
 
-    wire [C_NUM_CH-1:0] sample_w = (int_valid) ? int_sample : probe_r;
-    wire                sample_v = int_valid | probe_v;
+    wire [15:0] sample16 = int_valid ? int_sample : probe_r;
+    wire        sample_v = int_valid | probe_v;
 
-    // ── three packers always live; mux by C_NUM_CH ────────────────
-    // All three share samp_clk (wizard-selected MMCM BUFG 400/200/100
-    // for 4/8/16) with the source and FIFO write. A separate clk200 BUFG
-    // vs a second sample-clock buffer was a 2:1 valid CDC — live host
-    // bytes skipped 38-3b / D2 stuck.
+    // ── 4-bit @ 400 MS/s 2:1 deserializer (clk400 -> clk200) ─────
+    // Minimal logic in clk400 (~18 FFs, 0 LUTs on clk400->clk200 crossing).
+    // Both clk400 and clk200 come from the same MMCM (0 deg phase).
+    // Single registered enable crossing c1 -> c2 (0 LUTs on crossing).
+    reg        arm4_en_200;
+    always @(posedge samp_clk) begin
+        if (samp_rst)
+            arm4_en_200 <= 1'b0;
+        else
+            arm4_en_200 <= armed_r && mode_4bit;
+    end
+
+    reg        rst_400;
+    reg        arm_400;
+    reg [1:0]  src_400;
+    reg [3:0]  ctr4_400;
+    reg [3:0]  nibble_cur;
+    reg [3:0]  nibble_prev;
+    wire       use_int4 = (C_INPUT_PATH == 0) && (src_400 != SRC_PROBE);
+    wire [3:0] src4_400 = (src_400 == SRC_WALK) ? (4'b0001 << ctr4_400[1:0]) :
+                          use_int4              ? ctr4_400 :
+                                                  probe16[3:0];
+
+    always @(posedge clk400) begin
+        rst_400 <= samp_rst;
+        src_400 <= src_eff;
+        arm_400 <= arm4_en_200;
+        if (rst_400 || !arm_400) begin
+            ctr4_400    <= 4'd0;
+            nibble_cur  <= 4'd0;
+            nibble_prev <= 4'd0;
+        end else begin
+            nibble_prev <= nibble_cur;
+            nibble_cur  <= src4_400;
+            ctr4_400    <= ctr4_400 + 4'd1;
+        end
+    end
+
+    reg       arm4_d1, arm4_d2;
+    reg [7:0] pair4_200;
+    reg       pair4_v;
+    always @(posedge samp_clk) begin
+        if (samp_rst || !armed_r || !mode_4bit) begin
+            arm4_d1   <= 1'b0;
+            arm4_d2   <= 1'b0;
+            pair4_200 <= 8'd0;
+            pair4_v   <= 1'b0;
+        end else begin
+            arm4_d1 <= arm4_en_200;
+            arm4_d2 <= arm4_d1;
+            if (arm4_d2) begin
+                pair4_200 <= {nibble_cur, nibble_prev};
+                pair4_v   <= 1'b1;
+            end else begin
+                pair4_v   <= 1'b0;
+            end
+        end
+    end
+
+    // ── three packers live on samp_clk (clk200); mux by width_mode ─
+    // u_pack8 packs both 8-bit bytes (4/word) and 4-bit nibble pairs
+    // ({odd, even} x 4 = 8 nibbles/word, [3:0]=t+0 .. [31:28]=t+7).
+    // u_pack16 packs 16-bit halfwords (2/word).
+    // u_pack4 stays instantiated for structural IP checks without a 400 MHz path.
     (* keep = "true" *) wire unused_mmcm_clk = clk100 | clk200 | clk400;
     (* ASYNC_REG = "TRUE" *) reg [1:0] lock_s;
     always @(posedge samp_clk) lock_s <= {lock_s[0], mmcm_locked};
-    // Register pack reset so the 400 MHz pack4 word CLR pin is not a
-    // combo path from samp_rst / MMCM lock / BRAM WRCLK.
     (* keep = "true" *) reg pack_rst = 1'b1;
     always @(posedge samp_clk)
         pack_rst <= samp_rst | ~lock_s[1];
-
-    wire [15:0] sample16;
-    generate
-        if (C_NUM_CH >= 16) begin : g_s16
-            assign sample16 = sample_w;
-        end else begin : g_spad
-            assign sample16 = {{(16 - C_NUM_CH){1'b0}}, sample_w};
-        end
-    endgenerate
 
     wire        packed_ready;
     (* keep = "true" *) wire [31:0] pack4_word, pack8_word, pack16_word;
@@ -239,9 +383,9 @@ module pvla_capture #(
     pvla_word_packer #(.C_NUM_CH(4)) u_pack4 (
         .clk          (samp_clk),
         .rst          (pack_rst),
-        .arm          (armed_r && (C_NUM_CH == 4)),
-        .sample_i     (sample16[3:0]),
-        .sample_valid (sample_v),
+        .arm          (1'b0),
+        .sample_i     (4'd0),
+        .sample_valid (1'b0),
         .sample_ready (pack4_ready),
         .word_o       (pack4_word),
         .word_valid   (pack4_valid),
@@ -252,9 +396,9 @@ module pvla_capture #(
     pvla_word_packer #(.C_NUM_CH(8)) u_pack8 (
         .clk          (samp_clk),
         .rst          (pack_rst),
-        .arm          (armed_r && (C_NUM_CH == 8)),
-        .sample_i     (sample16[7:0]),
-        .sample_valid (sample_v),
+        .arm          (armed_r && !mode_16bit),
+        .sample_i     (mode_4bit ? pair4_200 : sample16[7:0]),
+        .sample_valid (mode_4bit ? pair4_v : sample_v),
         .sample_ready (pack8_ready),
         .word_o       (pack8_word),
         .word_valid   (pack8_valid),
@@ -265,7 +409,7 @@ module pvla_capture #(
     pvla_word_packer #(.C_NUM_CH(16)) u_pack16 (
         .clk          (samp_clk),
         .rst          (pack_rst),
-        .arm          (armed_r && (C_NUM_CH == 16)),
+        .arm          (armed_r && mode_16bit),
         .sample_i     (sample16[15:0]),
         .sample_valid (sample_v),
         .sample_ready (pack16_ready),
@@ -277,12 +421,8 @@ module pvla_capture #(
     reg [31:0] packed_word;
     reg        packed_valid;
     always @(*) begin
-        case (C_NUM_CH)
-            4: begin
-                packed_word  = pack4_word;
-                packed_valid = pack4_valid;
-            end
-            16: begin
+        case (wm_s2)
+            WMODE_16: begin
                 packed_word  = pack16_word;
                 packed_valid = pack16_valid;
             end
@@ -293,53 +433,25 @@ module pvla_capture #(
         endcase
     end
 
-    // ── host config (cap_clk) ────────────────────────────────────
-    reg [2:0]   n_stages_r;
-    reg         immediate_r;
-    reg [7:0]   pct_r;
-    reg [7:0]   pattern_r;
-    reg [31:0]  pre_samp_r;
-    reg [31:0]  post_samp_r;
-    reg [STAGES*16-1:0] lvl_val_r, lvl_care_r, pw_min_r, pw_max_r;
-    reg [STAGES*32-1:0] edge_r;
-    reg [4:0]   cfg_left;
-    reg [1:0]   cfg_stage;
-    reg [1:0]   cfg_word;
-
-    wire [15:0] pre_words_w  = imm_s[1] ? 16'd0 :
-                               (pre_samp_s[31:16] != 16'd0) ? 16'hFFFF :
-                               (pre_samp_s[15:0] / SPW[15:0]);
-    wire [15:0] post_words_w = (post_samp_r[31:16] != 16'd0) ? 16'hFFFF :
-                               ((post_samp_r[15:0] + SPW[15:0] - 16'd1) / SPW[15:0]);
-    reg  [4:0]  cfg_len_r;
-
-    // CDC config into sample domain while idle (stable before ARM).
-    (* ASYNC_REG = "TRUE" *) reg [2:0] nst_s1, nst_s2;
-    (* ASYNC_REG = "TRUE" *) reg [1:0] imm_s;
-    reg [31:0] pre_samp_s;
-    reg [15:0] pre_words_s;
+    // ── 16-ch sequential hardware trigger (runs at clk200) ───────
     reg        prefill_done_r;
     reg        trig_rst_r;
-    always @(posedge samp_clk) begin
-        nst_s1 <= n_stages_r;
-        nst_s2 <= nst_s1;
-        imm_s  <= {imm_s[0], immediate_r};
-        // Latch host pre-trigger depth into c1 before the comparator.
-        pre_samp_s  <= pre_samp_r;
-        pre_words_s <= pre_words_w;
-    end
+    wire       trig_samp_v = mode_4bit ? pair4_v : sample_v;
+    wire [15:0] trig_samp  = mode_4bit ? {12'd0, pair4_200[3:0]} : sample16;
 
     wire        trig_hit;
     wire [31:0] trig_index;
     pvla_seq_trigger #(
-        .C_NUM_CH      (C_NUM_CH),
+        .C_NUM_CH      (16),
         .C_TRIG_STAGES (STAGES)
     ) u_trig (
         .clk            (samp_clk),
         .rst            (trig_rst_r),
         .arm            (armed_r),
-        .sample_valid   (sample_v),
-        .sample_i       (sample_w),
+        .mode_4bit      (mode_4bit),
+        .sample_valid   (trig_samp_v),
+        .sample_i       (trig_samp),
+        .sample_odd_i   (pair4_200[7:4]),
         .cfg_n_stages   (nst_s2),
         .cfg_immediate  (imm_s[1] | trig_r),
         .cfg_level_val  (lvl_val_r),
@@ -357,44 +469,48 @@ module pvla_capture #(
     // Fire BRAM trigger when the packed word that holds trig_index is written.
     reg [31:0] words_wr;
     reg [31:0] samp_idx;
+    reg [31:0] trig_base_idx;
     reg        trig_pend;
     reg [31:0] trig_idx_hold;
-    // Registered in c1 so trigger reset is a local flop, not an
-    // ft_clk -> c1 combinational compare of pre_samp_r.
+    reg [31:0] trig_word_r;
     wire       prefill_done = imm_s[1] || (words_wr >= {16'd0, pre_words_s});
-    // trig_index from the engine is relative to prefill release. Convert
-    // back to the ARM-global sample index so the packed word is exact.
-    wire [31:0] trig_global = trig_index + ({16'd0, pre_words_s} * SPW);
-    wire [31:0] trig_word = trig_idx_hold / SPW;
-    // Fire on the packed word that holds the trigger sample. If that word
-    // is already in BRAM when the delayed trig_hit arrives, fire now so
-    // the window does not slip forward by one word.
-    wire        bram_trig = trig_pend && (
-                                (words_wr > trig_word) ||
-                                (packed_valid && packed_ready && (words_wr == trig_word))
-                            );
+    wire [31:0] samp_step   = mode_4bit ? 32'd2 : 32'd1;
+    wire       samp_adv     = trig_samp_v && pack_ready;
+    wire [31:0] trig_idx_now = trig_base_idx + trig_index;
+    wire [31:0] trig_word_now = mode_4bit  ? {3'd0, trig_idx_now[31:3]} :
+                                mode_16bit ? {1'd0, trig_idx_now[31:1]} :
+                                             {2'd0, trig_idx_now[31:2]};
+    wire [2:0] trig_late_w  = (words_wr > trig_word_r) ? (words_wr[2:0] - trig_word_r[2:0]) : 3'd0;
+    wire       bram_trig    = trig_pend && (
+                                (words_wr > trig_word_r) ||
+                                (packed_valid && packed_ready && (words_wr == trig_word_r))
+                              );
 
     always @(posedge samp_clk) begin
         if (samp_rst || !armed_r) begin
             words_wr       <= 32'd0;
             samp_idx       <= 32'd0;
+            trig_base_idx  <= 32'd0;
             trig_pend      <= 1'b0;
             trig_idx_hold  <= 32'd0;
-            prefill_done_r <= 1'b0;
-            trig_rst_r     <= 1'b1;
+            trig_word_r    <= 32'd0;
+            prefill_done_r <= imm_s[1];
+            trig_rst_r     <= !imm_s[1];
         end else begin
             prefill_done_r <= prefill_done;
             trig_rst_r     <= !prefill_done_r;
-            if (sample_v && pack_ready)
-                samp_idx <= samp_idx + 32'd1;
+            if (samp_adv)
+                samp_idx <= samp_idx + samp_step;
+            // Track the exact ARM-global sample index of the first sample
+            // u_trig sees when trig_rst_r deasserts (no fixed pipeline offset).
+            if (trig_rst_r)
+                trig_base_idx <= samp_idx + (samp_adv ? samp_step : 32'd0);
             if (packed_valid && packed_ready)
                 words_wr <= words_wr + 32'd1;
             if (trig_hit) begin
                 trig_pend     <= 1'b1;
-                // Prefill-ready and trigger reset are registered in c1,
-                // so the engine index trails the packed sample.
-                trig_idx_hold <= imm_s[1] ? trig_index :
-                                 (trig_global > 32'd5) ? (trig_global - 32'd5) : 32'd0;
+                trig_idx_hold <= trig_idx_now;
+                trig_word_r   <= trig_word_now;
             end else if (bram_trig)
                 trig_pend <= 1'b0;
         end
@@ -423,8 +539,9 @@ module pvla_capture #(
         .trig_hit        (bram_trig),
         .trig_index      (trig_idx_hold),
         .pre_words       (pre_words_s),
-        .post_words      (post_words_w),
-        .samp_per_word   (SPW[3:0]),
+        .post_words      (post_words_s),
+        .samp_per_word   (spw_s),
+        .trig_late       (trig_late_w),
         .rd_clk          (cap_clk),
         .rd_rst          (cap_rst),
         .rd_en           (rd_en),
@@ -490,7 +607,8 @@ module pvla_capture #(
     wire [31:0] status_w0 = {
         locked_r ? lock_idx_r : 16'hFFFF,
         pattern_r,
-        4'b0000,
+        rate_div_r,
+        width_mode_r,
         pending_arm,
         dumped_r,
         ovf_r,
@@ -512,38 +630,40 @@ module pvla_capture #(
 
     always @(posedge cap_clk) begin
         if (cap_rst) begin
-            pkt_st      <= ST_IDLE;
-            rx_ready_r  <= 1'b1;
-            dumping     <= 1'b0;
-            dump_armed  <= 1'b0;
-            dump_req    <= 1'b0;
-            beat        <= 10'd0;
-            dump_left   <= 32'd0;
-            n_stages_r  <= STAGES[2:0];
-            immediate_r <= auto_run;
-            pct_r       <= 8'd50;
-            pattern_r   <= 8'd0;
-            pre_samp_r  <= C_PRETRIG_SAMPLES[31:0];
-            post_samp_r <= C_DEFAULT_POST[31:0];
-            lvl_val_r   <= {STAGES*16{1'b0}};
-            lvl_care_r  <= {STAGES*16{1'b0}};
-            edge_r      <= {STAGES*32{1'b0}};
-            pw_min_r    <= {STAGES*16{1'b0}};
-            pw_max_r    <= {STAGES*16{1'b0}};
-            cfg_left    <= 5'd0;
-            cfg_stage   <= 2'd0;
-            cfg_word    <= 2'd0;
-            cfg_len_r   <= 5'd2;
-            locked_r    <= 1'b0;
-            dumped_r    <= 1'b0;
-            ovf_r       <= 1'b0;
-            lock_idx_r  <= 16'd0;
-            stat_idx    <= 2'd0;
-            pending_arm <= 1'b0;
-            fill_cap    <= auto_run;
-            hold_word   <= 32'd0;
-            hold_v      <= 1'b0;
-            abort_cap   <= 1'b0;
+            pkt_st       <= ST_IDLE;
+            rx_ready_r   <= 1'b1;
+            dumping      <= 1'b0;
+            dump_armed   <= 1'b0;
+            dump_req     <= 1'b0;
+            beat         <= 10'd0;
+            dump_left    <= 32'd0;
+            n_stages_r   <= STAGES[2:0];
+            immediate_r  <= auto_run;
+            pct_r        <= 8'd50;
+            pattern_r    <= 8'd0;
+            width_mode_r <= DEF_WMODE;
+            rate_div_r   <= 2'd0;
+            pre_samp_r   <= C_PRETRIG_SAMPLES[31:0];
+            post_samp_r  <= C_DEFAULT_POST[31:0];
+            lvl_val_r    <= {STAGES*16{1'b0}};
+            lvl_care_r   <= {STAGES*16{1'b0}};
+            edge_r       <= {STAGES*32{1'b0}};
+            pw_min_r     <= {STAGES*16{1'b0}};
+            pw_max_r     <= {STAGES*16{1'b0}};
+            cfg_left     <= 5'd0;
+            cfg_stage    <= 2'd0;
+            cfg_word     <= 2'd0;
+            cfg_len_r    <= 5'd2;
+            locked_r     <= 1'b0;
+            dumped_r     <= 1'b0;
+            ovf_r        <= 1'b0;
+            lock_idx_r   <= 16'd0;
+            stat_idx     <= 2'd0;
+            pending_arm  <= 1'b0;
+            fill_cap     <= auto_run;
+            hold_word    <= 32'd0;
+            hold_v       <= 1'b0;
+            abort_cap    <= 1'b0;
         end else begin
             ovf_r <= bram_ovf;
             abort_cap <= 1'b0;
@@ -578,31 +698,33 @@ module pvla_capture #(
             end else begin
                 case (pkt_st)
                     ST_IDLE: begin
-                        dumping    <= 1'b0;
-                        dump_req   <= 1'b0;
-                        rx_ready_r <= 1'b1;
-                        fill_cap   <= 1'b0;
-                        hold_v     <= 1'b0;
-                        pending_arm<= 1'b0;
-                        stat_idx   <= 2'd0;
+                        dumping     <= 1'b0;
+                        dump_req    <= 1'b0;
+                        rx_ready_r  <= 1'b1;
+                        fill_cap    <= 1'b0;
+                        hold_v      <= 1'b0;
+                        pending_arm <= 1'b0;
+                        stat_idx    <= 2'd0;
                         if (cmd_ok && (cmd_op == OP_CFG)) begin
-                            n_stages_r  <= (phy_rx_data[23:21] == 3'd0) ? 3'd1 :
-                                           phy_rx_data[23:21];
-                            immediate_r <= phy_rx_data[20] || (phy_rx_data[23:21] == 3'd0);
-                            pct_r       <= phy_rx_data[15:8];
-                            cfg_left    <= (phy_rx_data[20] || (phy_rx_data[23:21] == 3'd0)) ?
-                                           5'd2 :
-                                           (5'd2 + {phy_rx_data[23:21], 1'b0} +
-                                            {1'b0, phy_rx_data[23:21]});
-                            cfg_len_r   <= (phy_rx_data[20] || (phy_rx_data[23:21] == 3'd0)) ?
-                                           5'd2 :
-                                           (5'd2 + {phy_rx_data[23:21], 1'b0} +
-                                            {1'b0, phy_rx_data[23:21]});
+                            n_stages_r   <= (phy_rx_data[23:21] == 3'd0) ? 3'd1 :
+                                            phy_rx_data[23:21];
+                            immediate_r  <= phy_rx_data[20] || (phy_rx_data[23:21] == 3'd0);
+                            width_mode_r <= phy_rx_data[17:16];
+                            rate_div_r   <= phy_rx_data[19:18];
+                            pct_r        <= phy_rx_data[15:8];
+                            cfg_left     <= (phy_rx_data[20] || (phy_rx_data[23:21] == 3'd0)) ?
+                                            5'd2 :
+                                            (5'd2 + {phy_rx_data[23:21], 1'b0} +
+                                             {1'b0, phy_rx_data[23:21]});
+                            cfg_len_r    <= (phy_rx_data[20] || (phy_rx_data[23:21] == 3'd0)) ?
+                                            5'd2 :
+                                            (5'd2 + {phy_rx_data[23:21], 1'b0} +
+                                             {1'b0, phy_rx_data[23:21]});
                             // 2 header payload words + 3 words/stage
-                            cfg_stage   <= 2'd0;
-                            cfg_word    <= 2'd0;
-                            rx_ready_r  <= 1'b1;
-                            pkt_st      <= ST_CFG;
+                            cfg_stage    <= 2'd0;
+                            cfg_word     <= 2'd0;
+                            rx_ready_r   <= 1'b1;
+                            pkt_st       <= ST_CFG;
                         end else if (cmd_ok && (cmd_op == OP_ARM)) begin
                             pattern_r  <= cmd_pat;
                             pct_r      <= cmd_pct;
@@ -678,15 +800,15 @@ module pvla_capture #(
                         end else if (!done_c[1]) begin
                             dump_armed <= 1'b1;
                         end else if (dump_armed && done_c[1]) begin
-                            fill_cap  <= 1'b0;
-                            dump_req  <= 1'b1;
-                            dumping   <= 1'b1;
-                            dump_left <= bram_window;
-                            dump_armed<= 1'b0;
-                            beat      <= 10'd0;
-                            locked_r  <= 1'b1;
-                            lock_idx_r<= bram_trig_idx[15:0];
-                            pkt_st    <= ST_DUMP;
+                            fill_cap   <= 1'b0;
+                            dump_req   <= 1'b1;
+                            dumping    <= 1'b1;
+                            dump_left  <= bram_window;
+                            dump_armed <= 1'b0;
+                            beat       <= 10'd0;
+                            locked_r   <= 1'b1;
+                            lock_idx_r <= bram_trig_idx[15:0];
+                            pkt_st     <= ST_DUMP;
                         end
                     end
                     ST_DUMP: begin
@@ -700,7 +822,6 @@ module pvla_capture #(
                             dumped_r   <= 1'b0;
                             pkt_st     <= ST_IDLE;
                         end else begin
-                            // One BRAM word at a time: do not read while TX holds.
                             if (rd_valid) begin
                                 hold_word <= rd_data;
                                 hold_v    <= 1'b1;
@@ -757,7 +878,7 @@ module pvla_capture #(
         if (samp_rst) begin
             ovf_cnt_r  <= 32'd0;
             drop_cnt_r <= 32'd0;
-        end else if (sample_v && !pack_ready) begin
+        end else if (trig_samp_v && !pack_ready) begin
             ovf_cnt_r  <= ovf_cnt_r + 32'd1;
             drop_cnt_r <= drop_cnt_r + 32'd1;
         end
@@ -776,24 +897,24 @@ module pvla_capture #(
                 .ALWAYS_DRIVE   (C_PAD_MODE),
                 .TX_BURST_WORDS (BURST)
             ) u_phy (
-                .ft_clk   (cap_clk),
-                .rst      (cap_rst),
-                .ft_data  (ft_data),
-                .ft_be    (ft_be),
-                .ft_rxf   (ft_rxf),
-                .ft_txe   (ft_txe),
-                .ft_oe    (ft_oe),
-                .ft_rd    (ft_rd),
-                .ft_wr    (ft_wr),
-                .rx_data  (phy_rx_data),
-                .rx_be    (phy_rx_be),
-                .rx_valid (phy_rx_valid),
+                .ft_clk     (cap_clk),
+                .rst        (cap_rst),
+                .ft_data    (ft_data),
+                .ft_be      (ft_be),
+                .ft_rxf     (ft_rxf),
+                .ft_txe     (ft_txe),
+                .ft_oe      (ft_oe),
+                .ft_rd      (ft_rd),
+                .ft_wr      (ft_wr),
+                .rx_data    (phy_rx_data),
+                .rx_be      (phy_rx_be),
+                .rx_valid   (phy_rx_valid),
                 .rx_ready (rx_ready_r),
-                .tx_data  (phy_tx_data),
-                .tx_be    (4'hF),
-                .tx_valid (phy_tx_valid),
-                .tx_ready (tx_ready),
-                .tx_flush (tx_flush),
+                .tx_data    (phy_tx_data),
+                .tx_be      (4'hF),
+                .tx_valid   (phy_tx_valid),
+                .tx_ready   (tx_ready),
+                .tx_flush   (tx_flush),
                 .tx_aligned (tx_aligned)
             );
 
