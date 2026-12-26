@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- PT_ALPHA catalog-IP `led[0]` (`P19`) heartbeat slowed from 5.00 Hz to 1.00 Hz so it is clearly distinct from the 15 Hz Migen/NeoRV32 blink.
 - GPL `pvla` libsigrok driver and PulseView 0.4.2 overlay send FPGA `CFG`/`ARM`/`QUERY`/`ABORT`, honor 1–4 hardware trigger stages and capture-ratio pre-trigger, emit `SR_DF_TRIGGER` at the dump index, and stop after the bounded BRAM window.
 - Catalog IP sample clock is a wizard-constant pick of the MMCM BUFG (4/8/16 ch → 400/200/100 MHz). Removed the `BUFG → BUFGMUX → BUFGMUX` tree that failed Artix-7 Place 30-120.
 - 4-stage sequential fabric trigger (levels, edges, pulse widths) and circular pre-trigger BRAM (`C_PRETRIG_BRAM`, default 16 RAMB36 / 64 KiB).

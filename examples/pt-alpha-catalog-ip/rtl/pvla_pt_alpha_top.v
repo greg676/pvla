@@ -2,7 +2,7 @@
 // First-batch Alchitry Pt V2 (PT_ALPHA) wrapper around catalog IP
 // greg676:user:pvla:1.0.
 // Shared Pt V2 LED standard:
-//   led[0] P19  5.00 Hz heartbeat (toggle every 10_000_000 of 100 MHz clk)
+//   led[0] P19  1.00 Hz heartbeat (toggle every 50_000_000 of 100 MHz clk)
 //   led[1] P20  MMCM lock
 //   led[2] T21  armed
 //   led[3] R19  triggered
@@ -47,18 +47,18 @@ module pvla_pt_alpha_top (
         .ft_wakeup      (ft_wakeup)
     );
 
-    localparam integer HB_HALF_CYCLES = 10_000_000;
-    reg [23:0] hb_cnt;
+    localparam integer HB_HALF_CYCLES = 50_000_000;
+    reg [25:0] hb_cnt;
     reg        hb_led;
     always @(posedge clk) begin
         if (!rst_n) begin
-            hb_cnt <= 24'd0;
+            hb_cnt <= 26'd0;
             hb_led <= 1'b0;
-        end else if (hb_cnt == HB_HALF_CYCLES[23:0] - 24'd1) begin
-            hb_cnt <= 24'd0;
+        end else if (hb_cnt == HB_HALF_CYCLES[25:0] - 26'd1) begin
+            hb_cnt <= 26'd0;
             hb_led <= ~hb_led;
         end else
-            hb_cnt <= hb_cnt + 24'd1;
+            hb_cnt <= hb_cnt + 26'd1;
     end
 
     assign led[0]   = hb_led;

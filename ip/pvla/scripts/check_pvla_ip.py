@@ -128,8 +128,8 @@ def main() -> int:
     pt_top = (PT / "rtl" / "pvla_pt_alpha_top.v").read_text()
     if "pvla_0" not in pt_top:
         err("PT_ALPHA example must instantiate catalog IP pvla_0")
-    if "HB_HALF_CYCLES" not in pt_top or "10_000_000" not in pt_top:
-        err("PT_ALPHA example LED0 must be a 5.00 Hz heartbeat")
+    if "HB_HALF_CYCLES" not in pt_top or "50_000_000" not in pt_top:
+        err("PT_ALPHA example LED0 must be a 1.00 Hz heartbeat")
     if "PVLA_BUILD_VERSION" not in pt_top or "4'b0001" not in pt_top:
         err("PT_ALPHA example LED[7:4] must be build version 1")
     pt_build = (PT / "tcl" / "build_pt_alpha_catalog.tcl").read_text()

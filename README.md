@@ -21,7 +21,7 @@ The Vivado IP Wizard selects width and rate. Default bring-up board is Alchitry 
 | [`host/`](host/) | MIT CLI / Python capture, loopback, PulseView `.sr` export, trigger applet |
 | [`drivers/libsigrok-pvla-gpl/`](drivers/libsigrok-pvla-gpl/) | GPL-3 libsigrok / PulseView overlay (isolated from the MIT tree) |
 | [`examples/alchitry-au-v2/`](examples/alchitry-au-v2/) | SRAM-loadable Au V2 capture top used on the bench |
-| [`examples/pt-alpha-catalog-ip/`](examples/pt-alpha-catalog-ip/) | PT_ALPHA catalog-IP build (`xc7a100tfgg484-2`) with ~2 Hz LED0 heartbeat |
+| [`examples/pt-alpha-catalog-ip/`](examples/pt-alpha-catalog-ip/) | PT_ALPHA catalog-IP build (`xc7a100tfgg484-2`) with 1.00 Hz LED0 heartbeat |
 | [`docs/`](docs/) | Architecture, wizard guide, hardware safety, roadmap |
 
 ## Quick start

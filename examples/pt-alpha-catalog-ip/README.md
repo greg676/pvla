@@ -18,7 +18,7 @@ Buffering is BRAM + FT601 only. No DDR3 / MIG.
 
 | LED | Pin | Meaning |
 |---|---|---|
-| 0 | `P19` | **5.00 Hz heartbeat** (toggle every 10_000_000 of 100 MHz `clk`) |
+| 0 | `P19` | **1.00 Hz heartbeat** (toggle every 50_000_000 of 100 MHz `clk`) |
 | 1 | `P20` | MMCM lock |
 | 2 | `T21` | Armed |
 | 3 | `R19` | Triggered |
