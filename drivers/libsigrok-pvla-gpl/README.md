@@ -26,6 +26,8 @@ Connect → Scan should list **PVLA Alchitry Au V2 Ft+**. Do not apt-upgrade Pul
 
 On Run the `pvla` driver sends FPGA `CFG 0x03` + `ARM 0x01`, reads the bounded pre-trigger dump, then `QUERY 0x02` for the 4-word status. PulseView channel triggers (`0`/`1`/`r`/`f`/`e`, up to 4 stages) and **Capture ratio** map to CFG. The PVLA trigger popup can also save 1–4 hardware stages with pulse-width min/max. Stop sends `ABORT 0x00` + `QUERY 0x02` so a second Run does not wedge FT601.
 
+Trigger usage (PulseView channel triggers, the PVLA trigger popup, recipe JSON, precedence, and `sigrok-cli-pvla`): [docs/TRIGGERING.md](../../docs/TRIGGERING.md).
+
 Jetson verification (SRAM bitstream with the PR #5 trigger/BRAM RTL, never QSPI):
 
 ```bash
