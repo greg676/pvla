@@ -1,5 +1,5 @@
 `timescale 1ns / 1ps
-// Clock-select check: wizard C_NUM_CH picks 400/200/100 MHz with no BUFGMUX.
+// Clock check: samp_clk is clk200 for every wizard C_NUM_CH (runtime 4/8/16 switch).
 // Periods are shortened (4/8/16 ns) so Icarus can count edges quickly.
 module tb_pvla_samp_clk;
     reg clk100 = 1'b0;
@@ -23,33 +23,33 @@ module tb_pvla_samp_clk;
 
     initial begin
         #160;
-        // 160 ns: 400 MHz-stand-in ~40 edges, 200 ~20, 100 ~10.
-        if (n4 < 35 || n4 > 45) begin
-            $display("FAIL 4ch samp_clk edges=%0d (expect ~40)", n4);
+        // 160 ns: clk200 stand-in ~20 edges for every width.
+        if (n4 < 17 || n4 > 23) begin
+            $display("FAIL 4ch samp_clk edges=%0d (expect ~20)", n4);
             fail = fail + 1;
         end
         if (n8 < 17 || n8 > 23) begin
             $display("FAIL 8ch samp_clk edges=%0d (expect ~20)", n8);
             fail = fail + 1;
         end
-        if (n16 < 8 || n16 > 12) begin
-            $display("FAIL 16ch samp_clk edges=%0d (expect ~10)", n16);
+        if (n16 < 17 || n16 > 23) begin
+            $display("FAIL 16ch samp_clk edges=%0d (expect ~20)", n16);
             fail = fail + 1;
         end
-        if (samp4 !== clk400) begin
-            $display("FAIL 4ch samp_clk is not clk400");
+        if (samp4 !== clk200) begin
+            $display("FAIL 4ch samp_clk is not clk200");
             fail = fail + 1;
         end
         if (samp8 !== clk200) begin
             $display("FAIL 8ch samp_clk is not clk200");
             fail = fail + 1;
         end
-        if (samp16 !== clk100) begin
-            $display("FAIL 16ch samp_clk is not clk100");
+        if (samp16 !== clk200) begin
+            $display("FAIL 16ch samp_clk is not clk200");
             fail = fail + 1;
         end
         if (fail == 0) begin
-            $display("PASS tb_pvla_samp_clk 4/8/16 -> 400/200/100");
+            $display("PASS tb_pvla_samp_clk 4/8/16 -> clk200");
             $finish;
         end else begin
             $display("FAIL tb_pvla_samp_clk (%0d)", fail);

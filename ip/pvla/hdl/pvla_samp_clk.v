@@ -27,13 +27,13 @@ module pvla_samp_clk #(
     input  wire clk400,
     output wire samp_clk
 );
-    generate
-        if (C_NUM_CH == 4) begin : g_nibble
-            assign samp_clk = clk400;
-        end else if (C_NUM_CH == 16) begin : g_halfword
-            assign samp_clk = clk100;
-        end else begin : g_byte
-            assign samp_clk = clk200;
-        end
-    endgenerate
+    // Runtime-switchable capture core (pvla_capture) assumes
+    // samp_clk = clk200 for every width: 16-bit @ 100 MS/s and
+    // 8-bit @ 100/50/20 MS/s are clock-enable dividers on clk200,
+    // and 4-bit @ 400 MS/s is a clk400 -> clk200 2:1 deserializer.
+    // Selecting clk100 when C_NUM_CH == 16 would halve every runtime
+    // sample rate, so the core clock is always clk200. C_NUM_CH only
+    // sets the probe_i width and the default width mode.
+    (* keep = "true" *) wire unused_width = clk100 | clk400 | (C_NUM_CH != 0);
+    assign samp_clk = clk200;
 endmodule

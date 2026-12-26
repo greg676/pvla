@@ -9,59 +9,59 @@ proc init_gui { IPINST } {
     -text {PVLA packs 4/8/16 channels into 32-bit FT601 USB words (N samples/word). All three packers exist; mux by width. Clocking Wizard (7 outs, enables): 400/200/100 MHz for 4/8/16 ch = 50 Mword/s USB. Not 800/400/200. Default: Au V2, internal counter, IOBUF 245, host OUT ARM/QUERY. 4 KiB WR-after-TXE. No DDR3.}
 
   set ch [ipgui::add_group $IPINST -name {Capture} -parent $page -display_name {Capture}]
-  ipgui::add_param $IPINST -name "C_NUM_CH" -parent $ch
-  ipgui::add_param $IPINST -name "C_INPUT_PATH" -parent $ch
-  ipgui::add_param $IPINST -name "C_DEFAULT_SOURCE" -parent $ch
-  ipgui::add_param $IPINST -name "C_PRETRIG_BRAM" -parent $ch -widget comboBox
-  ipgui::add_param $IPINST -name "C_PRETRIG_SAMPLES" -parent $ch
-  ipgui::add_param $IPINST -name "C_TRIG_STAGES" -parent $ch
-  ipgui::add_param $IPINST -name "C_DEFAULT_POST" -parent $ch
+  set gui_C_NUM_CH [ipgui::add_param $IPINST -name "C_NUM_CH" -parent $ch]
+  set gui_C_INPUT_PATH [ipgui::add_param $IPINST -name "C_INPUT_PATH" -parent $ch]
+  set gui_C_DEFAULT_SOURCE [ipgui::add_param $IPINST -name "C_DEFAULT_SOURCE" -parent $ch]
+  set gui_C_PRETRIG_BRAM [ipgui::add_param $IPINST -name "C_PRETRIG_BRAM" -parent $ch -widget comboBox]
+  set gui_C_PRETRIG_SAMPLES [ipgui::add_param $IPINST -name "C_PRETRIG_SAMPLES" -parent $ch]
+  set gui_C_TRIG_STAGES [ipgui::add_param $IPINST -name "C_TRIG_STAGES" -parent $ch]
+  set gui_C_DEFAULT_POST [ipgui::add_param $IPINST -name "C_DEFAULT_POST" -parent $ch]
 
   set clk [ipgui::add_group $IPINST -name {Clocks} -parent $page -display_name {Clocks vs FT601 100 MHz}]
-  ipgui::add_param $IPINST -name "C_SAMPLE_CLK_SRC" -parent $clk
-  ipgui::add_param $IPINST -name "C_SAMPLE_MHZ" -parent $clk
-  ipgui::add_param $IPINST -name "C_SAMPLE_DIV" -parent $clk
+  set gui_C_SAMPLE_CLK_SRC [ipgui::add_param $IPINST -name "C_SAMPLE_CLK_SRC" -parent $clk]
+  set gui_C_SAMPLE_MHZ [ipgui::add_param $IPINST -name "C_SAMPLE_MHZ" -parent $clk]
+  set gui_C_SAMPLE_DIV [ipgui::add_param $IPINST -name "C_SAMPLE_DIV" -parent $clk]
   ipgui::add_static_text $IPINST -name RateMath -parent $clk \
     -text {Clocking Wizard from ft_clk (7 outs, enables): clk_out1/2/3 = 100/200/400 MHz for 16/8/4 ch. Wizard C_NUM_CH picks the already-buffered MMCM clock (no BUFGMUX cascade). usb_Mword/s = C_SAMPLE_MHZ / (32/C_NUM_CH) / C_SAMPLE_DIV. Default div=1 -> 50 Mword/s USB.}
 
   set phy [ipgui::add_group $IPINST -name {PHY} -parent $page -display_name {PHY and board}]
-  ipgui::add_param $IPINST -name "C_PHY" -parent $phy
-  ipgui::add_param $IPINST -name "C_BOARD" -parent $phy
-  ipgui::add_param $IPINST -name "C_PAD_MODE" -parent $phy
-  ipgui::add_param $IPINST -name "C_INCLUDE_BR_XDC" -parent $phy
+  set gui_C_PHY [ipgui::add_param $IPINST -name "C_PHY" -parent $phy]
+  set gui_C_BOARD [ipgui::add_param $IPINST -name "C_BOARD" -parent $phy]
+  set gui_C_PAD_MODE [ipgui::add_param $IPINST -name "C_PAD_MODE" -parent $phy]
+  set gui_C_INCLUDE_BR_XDC [ipgui::add_param $IPINST -name "C_INCLUDE_BR_XDC" -parent $phy]
 
   set axi [ipgui::add_group $IPINST -name {AXI} -parent $page -display_name {AXI4-Lite}]
-  ipgui::add_param $IPINST -name "C_HAS_AXI" -parent $axi
+  set gui_C_HAS_AXI [ipgui::add_param $IPINST -name "C_HAS_AXI" -parent $axi]
 
-  set_property display_name {Channels (4 / 8 / 16)} [ipgui::get_guiparamspec -name C_NUM_CH -component $IPINST]
-  set_property tooltip {Packing mode. 8 default. 16 is set aside. probe_i width follows. 4ch: 8 samples/word, 8ch: 4, 16ch: 2.} [ipgui::get_guiparamspec -name C_NUM_CH -component $IPINST]
-  set_property display_name {Input path} [ipgui::get_guiparamspec -name C_INPUT_PATH -component $IPINST]
-  set_property tooltip {Internal fabric (pattern or BD-routed probe_i) OR external LVCMOS33 pins. Not mixed.} [ipgui::get_guiparamspec -name C_INPUT_PATH -component $IPINST]
-  set_property display_name {Internal source} [ipgui::get_guiparamspec -name C_DEFAULT_SOURCE -component $IPINST]
-  set_property tooltip {Counter / walking-one / BD probe_i. Ignored when Input path = External.} [ipgui::get_guiparamspec -name C_DEFAULT_SOURCE -component $IPINST]
-  set_property display_name {Sample clock} [ipgui::get_guiparamspec -name C_SAMPLE_CLK_SRC -component $IPINST]
-  set_property tooltip {Clocking Wizard from ft_clk (400/200/100 MHz for 4/8/16 ch, 7 outs with enables) or an external sample_clk.} [ipgui::get_guiparamspec -name C_SAMPLE_CLK_SRC -component $IPINST]
-  set_property display_name {Advertised sample rate} [ipgui::get_guiparamspec -name C_SAMPLE_MHZ -component $IPINST]
-  set_property tooltip {Safe set: 400/200/100 MS/s for 4/8/16 ch = 50 Mword/s USB. Tracks C_NUM_CH. Not 800/400/200 (one packed word per ft_clk).} [ipgui::get_guiparamspec -name C_SAMPLE_MHZ -component $IPINST]
-  set_property display_name {Sample divider} [ipgui::get_guiparamspec -name C_SAMPLE_DIV -component $IPINST]
-  set_property tooltip {Extra 1/2/4/8 from the advertised rate. Default 1 keeps 50 Mword/s USB.} [ipgui::get_guiparamspec -name C_SAMPLE_DIV -component $IPINST]
-  set_property display_name {Pre-trigger BRAM (RAMB36)} [ipgui::get_guiparamspec -name C_PRETRIG_BRAM -component $IPINST]
-  set_property tooltip {Circular pre-trigger BRAM, 4-40 RAMB36. Default 16 = 64 KiB packed words. No DDR3.} [ipgui::get_guiparamspec -name C_PRETRIG_BRAM -component $IPINST]
-  set_property display_name {Pre-trigger samples (derived)} [ipgui::get_guiparamspec -name C_PRETRIG_SAMPLES -component $IPINST]
-  set_property tooltip {Derived: C_PRETRIG_BRAM * 1024 * (32/C_NUM_CH) samples. Default exceeds 16k.} [ipgui::get_guiparamspec -name C_PRETRIG_SAMPLES -component $IPINST]
-  set_property display_name {Hardware trigger stages} [ipgui::get_guiparamspec -name C_TRIG_STAGES -component $IPINST]
-  set_property tooltip {1-4 sequential fabric stages: levels, edges, pulse widths. Decoder triggers stay on the host.} [ipgui::get_guiparamspec -name C_TRIG_STAGES -component $IPINST]
-  set_property display_name {Default post-trigger samples} [ipgui::get_guiparamspec -name C_DEFAULT_POST -component $IPINST]
-  set_property display_name {PHY} [ipgui::get_guiparamspec -name C_PHY -component $IPINST]
-  set_property tooltip {FT601 pads are auto-pinned by the IP XDC (not BD nets). STREAM exposes m_axis_*. Lucid WR, 4 KiB bursts, RX unused.} [ipgui::get_guiparamspec -name C_PHY -component $IPINST]
-  set_property display_name {Ft+ board pinout} [ipgui::get_guiparamspec -name C_BOARD -component $IPINST]
-  set_property tooltip {Default AU_V2 (proven PHY). PT_ALPHA = first-batch DATA[0:13]. PT_V2 = production Pt.} [ipgui::get_guiparamspec -name C_BOARD -component $IPINST]
-  set_property display_name {DATA pads} [ipgui::get_guiparamspec -name C_PAD_MODE -component $IPINST]
-  set_property tooltip {IOBUF 245: real 32-bit inout, Hi-Z in IDLE, TX-only protocol (default). ALWAYS_DRIVE: proven OBUF TX, IBUFs trim in the schematic.} [ipgui::get_guiparamspec -name C_PAD_MODE -component $IPINST]
-  set_property display_name {Include Br Bank A probe XDC} [ipgui::get_guiparamspec -name C_INCLUDE_BR_XDC -component $IPINST]
-  set_property tooltip {Optional. Off by default — probe_i stays user-wired in the BD. Pt only.} [ipgui::get_guiparamspec -name C_INCLUDE_BR_XDC -component $IPINST]
-  set_property display_name {AXI4-Lite slave} [ipgui::get_guiparamspec -name C_HAS_AXI -component $IPINST]
-  set_property tooltip {Arm / trigger / status. Off by default (auto-run internal counter).} [ipgui::get_guiparamspec -name C_HAS_AXI -component $IPINST]
+  set_property display_name {Channels (4 / 8 / 16)} $gui_C_NUM_CH
+  set_property tooltip {Packing mode. 8 default. 16 is set aside. probe_i width follows. 4ch: 8 samples/word, 8ch: 4, 16ch: 2.} $gui_C_NUM_CH
+  set_property display_name {Input path} $gui_C_INPUT_PATH
+  set_property tooltip {Internal fabric (pattern or BD-routed probe_i) OR external LVCMOS33 pins. Not mixed.} $gui_C_INPUT_PATH
+  set_property display_name {Internal source} $gui_C_DEFAULT_SOURCE
+  set_property tooltip {Counter / walking-one / BD probe_i. Ignored when Input path = External.} $gui_C_DEFAULT_SOURCE
+  set_property display_name {Sample clock} $gui_C_SAMPLE_CLK_SRC
+  set_property tooltip {Clocking Wizard from ft_clk (400/200/100 MHz for 4/8/16 ch, 7 outs with enables) or an external sample_clk.} $gui_C_SAMPLE_CLK_SRC
+  set_property display_name {Advertised sample rate} $gui_C_SAMPLE_MHZ
+  set_property tooltip {Safe set: 400/200/100 MS/s for 4/8/16 ch = 50 Mword/s USB. Tracks C_NUM_CH. Not 800/400/200 (one packed word per ft_clk).} $gui_C_SAMPLE_MHZ
+  set_property display_name {Sample divider} $gui_C_SAMPLE_DIV
+  set_property tooltip {Extra 1/2/4/8 from the advertised rate. Default 1 keeps 50 Mword/s USB.} $gui_C_SAMPLE_DIV
+  set_property display_name {Pre-trigger BRAM (RAMB36)} $gui_C_PRETRIG_BRAM
+  set_property tooltip {Circular pre-trigger BRAM, 4-40 RAMB36. Default 16 = 64 KiB packed words. No DDR3.} $gui_C_PRETRIG_BRAM
+  set_property display_name {Pre-trigger samples (derived)} $gui_C_PRETRIG_SAMPLES
+  set_property tooltip {Derived: C_PRETRIG_BRAM * 1024 * (32/C_NUM_CH) samples. Default exceeds 16k.} $gui_C_PRETRIG_SAMPLES
+  set_property display_name {Hardware trigger stages} $gui_C_TRIG_STAGES
+  set_property tooltip {1-4 sequential fabric stages: levels, edges, pulse widths. Decoder triggers stay on the host.} $gui_C_TRIG_STAGES
+  set_property display_name {Default post-trigger samples} $gui_C_DEFAULT_POST
+  set_property display_name {PHY} $gui_C_PHY
+  set_property tooltip {FT601 pads are auto-pinned by the IP XDC (not BD nets). STREAM exposes m_axis_*. Lucid WR, 4 KiB bursts, RX unused.} $gui_C_PHY
+  set_property display_name {Ft+ board pinout} $gui_C_BOARD
+  set_property tooltip {Default AU_V2 (proven PHY). PT_ALPHA = first-batch DATA[0:13]. PT_V2 = production Pt.} $gui_C_BOARD
+  set_property display_name {DATA pads} $gui_C_PAD_MODE
+  set_property tooltip {IOBUF 245: real 32-bit inout, Hi-Z in IDLE, TX-only protocol (default). ALWAYS_DRIVE: proven OBUF TX, IBUFs trim in the schematic.} $gui_C_PAD_MODE
+  set_property display_name {Include Br Bank A probe XDC} $gui_C_INCLUDE_BR_XDC
+  set_property tooltip {Optional. Off by default — probe_i stays user-wired in the BD. Pt only.} $gui_C_INCLUDE_BR_XDC
+  set_property display_name {AXI4-Lite slave} $gui_C_HAS_AXI
+  set_property tooltip {Arm / trigger / status. Off by default (auto-run internal counter).} $gui_C_HAS_AXI
 }
 
 proc update_PARAM_VALUE.C_NUM_CH { PARAM_VALUE.C_NUM_CH } {}
