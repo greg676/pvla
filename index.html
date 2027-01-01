@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>PVLA — PulseView Logic Analyzer IP for Alchitry Pt V2</title>
+  <title>PVLA — PulseView Logic Analyzer IP for Alchitry Pt V2 &amp; Au V2</title>
   <meta name="description" content="Drop-in Vivado catalog IP (greg676:user:pvla:1.0) that scopes internal FPGA fabric signals at up to 400 MS/s in PulseView over the Alchitry FT+ USB3 bridge — BRAM only, zero DDR, zero JTAG overhead." />
   <style>
     :root {
@@ -451,7 +451,7 @@
   <main class="container" id="top">
     <section class="hero">
       <div class="hero-tag">v1.0.0 · Vivado Catalog IP greg676:user:pvla:1.0</div>
-      <h1>PVLA — A PulseView Logic Analyzer Inside Your Alchitry Pt V2</h1>
+      <h1>PVLA — A PulseView Logic Analyzer Inside Your Alchitry Pt V2 &amp; Au V2</h1>
       <p class="lead">
         Drop-in Vivado IP block that scopes up to 16 of your own internal FPGA fabric signals in <strong>PulseView</strong> at up to <strong>400 MS/s</strong> over the Alchitry FT+ USB3 bridge — BRAM only, keeping DDR3/MIG and USB-JTAG completely free.
       </p>
@@ -496,8 +496,32 @@
       <p class="sec-sub">Switch capture width and sample rate directly from PulseView over FT601 <code>CFG (0x03)</code> with no bitstream rebuild.</p>
 
       <div class="callout warn">
-        <strong class="lead">Hardware Requirement — FT+ Board on Pt V2 Bank A (Bank B Stays Free)</strong>
-        PVLA requires the <strong>Alchitry FT+</strong> (FT601 USB3, <code>0403:601f</code>) mounted on the Alchitry Pt V2 <strong>A-bank connector</strong> (44 FT601 pins reserved). Designs that include PVLA must keep <strong>Bank A clear</strong> of their own I/O. The <strong>B-bank connector</strong> stays completely free for your own I/O and stacked boards, and DDR3/MIG and onboard USB-JTAG remain untouched.
+        <strong class="lead">Supported Boards &amp; FT+ Pin Reservation (Pt V2 or Au V2)</strong>
+        PVLA supports both the <strong>Alchitry Pt V2</strong> (<code>xc7a100tfgg484-2</code>, <code>C_BOARD=0 PT_ALPHA</code> / <code>C_BOARD=1 PT_V2</code>) and the <strong>Alchitry Au V2</strong> (<code>xc7a35tftg256-1</code> / <code>-2</code>, <code>C_BOARD=2 AU_V2</code>) with an <strong>Alchitry FT+</strong> (FT601 USB3, <code>0403:601f</code>). On Alchitry V2 boards, the FT+ uses <strong>Bank A</strong> (<code>A3</code>–<code>A42</code>, 28 pins) and <strong>Bank B</strong> <code>B3</code>–<code>B24</code> (16 pins for <code>ft_data[15:0]</code>); <strong>Bank B <code>B27</code>–<code>B78</code> (36 pins)</strong>, DDR3/MIG, and onboard USB-JTAG stay free.
+      </div>
+
+      <div class="slide-tabs" id="board-tabs" role="tablist" aria-label="Board selector" style="margin-bottom:14px;">
+        <button class="slide-tab active" data-board="pt" type="button" role="tab" aria-selected="true">Alchitry Pt V2 (100T)</button>
+        <button class="slide-tab" data-board="au" type="button" role="tab" aria-selected="false">Alchitry Au V2 (35T)</button>
+      </div>
+      <div id="board-panel-pt" class="table-wrap" style="margin-bottom:18px;">
+        <table>
+          <thead><tr><th>Board Option</th><th>FPGA Part</th><th><code>C_BOARD</code> / <code>ft_data[0]</code></th><th>BRAM / LUTs</th><th>Vivado 2025.2 WNS / WHS</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td><strong>First-batch Pt V2 (<code>PT_ALPHA</code>)</strong></td><td><code>xc7a100tfgg484-2</code></td><td><code>0</code> / <code>AB13</code></td><td>16/135 RAMB36 · ~1,402 LUTs</td><td><code>+0.066 ns</code> / <code>+0.070 ns</code> (36 IOBUFs)</td><td><span class="pill pill-ok">Live Silicon Verified</span></td></tr>
+            <tr><td><strong>Production Pt V2 (<code>PT_V2</code>)</strong></td><td><code>xc7a100tfgg484-2</code></td><td><code>1</code> / <code>R14</code></td><td>16/135 RAMB36 · ~1,400 LUTs</td><td><code>+0.140 ns</code> / <code>+0.060 ns</code> (Alchitry Labs)</td><td><span class="pill pill-ok">Build Verified</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div id="board-panel-au" class="table-wrap" style="display:none;margin-bottom:18px;">
+        <table>
+          <thead><tr><th>Flow</th><th>FPGA Part</th><th><code>C_BOARD</code> / <code>ft_data[0]</code></th><th>BRAM / LUTs</th><th>Timing (WNS / WHS)</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Vivado 2025.2 Catalog IP</strong> (<code>build_au_v2_catalog.tcl</code>)</td><td><code>xc7a35tftg256-1</code></td><td><code>2</code> (<code>AU_V2</code>) / <code>T8</code></td><td>16/50 RAMB36 (32%) · 1,372 LUTs (6.6%)</td><td><code>+0.003 ns</code> / <code>+0.052 ns</code> (36 IOBUFs, 400 MS/s met)</td><td><span class="pill pill-ok">Build Verified</span></td></tr>
+            <tr><td><strong>Alchitry Labs 2 (Lucid)</strong> (<code>pvla_lucid_demo_au_v2.alp</code>)</td><td><code>xc7a35tftg256-2</code></td><td><code>2</code> (<code>AU_V2</code>) / <code>T8</code></td><td>16/50 RAMB36 (32%)</td><td><code>+0.322 ns</code> / <code>+0.055 ns</code> (36 IOBUFs)</td><td><span class="pill pill-ok">Build Verified</span></td></tr>
+          </tbody>
+        </table>
+        <p class="sec-sub" style="margin:8px 0 0 0;">Au V2 SRAM load: <code>openFPGALoader -b alchitry_au --write-sram pvla_au_v2_top.bit</code> · Pins: <code>clk=N14</code>, <code>rst_n=P6</code>, <code>led[0..7]=K13..P14</code> · FT+ uses Bank A <code>A3</code>–<code>A42</code> &amp; Bank B <code>B3</code>–<code>B24</code>; Bank B <code>B27</code>–<code>B78</code> (36 pins) stay free. (Original 8-ch bench bring-up board; v1.0 runtime-switching bitstream not yet re-tested on Au V2 hardware.)</p>
       </div>
 
       <div class="table-wrap">
@@ -1091,14 +1115,14 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>LED</th><th>Pin (Bank 14)</th><th>Meaning</th></tr>
+            <tr><th>LED</th><th>Pt V2 Pin</th><th>Au V2 Pin</th><th>Meaning</th></tr>
           </thead>
           <tbody>
-            <tr><td><code>led[0]</code></td><td><code>P19</code></td><td>Heartbeat <strong>ID 2</strong>: 2 quick blinks (100 ms on/off/on), then 0.5 s off (800 ms cycle)</td></tr>
-            <tr><td><code>led[1]</code></td><td><code>P20</code></td><td>MMCM locked (solid ON when <code>ft_clk</code> PLL is healthy)</td></tr>
-            <tr><td><code>led[2]</code></td><td><code>T21</code></td><td>Armed (waiting for hardware trigger)</td></tr>
-            <tr><td><code>led[3]</code></td><td><code>R19</code></td><td>Triggered (capture fired / complete)</td></tr>
-            <tr><td><code>led[4..7]</code></td><td><code>V22, U21, T20, W20</code></td><td>4-bit build version indicator (optional — disconnect <code>pvla_led_id2</code> to free LEDs)</td></tr>
+            <tr><td><code>led[0]</code></td><td><code>P19</code></td><td><code>K13</code></td><td>Heartbeat <strong>ID 2</strong>: 2 quick blinks (100 ms on/off/on), then 0.5 s off (800 ms cycle)</td></tr>
+            <tr><td><code>led[1]</code></td><td><code>P20</code></td><td><code>K12</code></td><td>MMCM locked (solid ON when <code>ft_clk</code> PLL is healthy)</td></tr>
+            <tr><td><code>led[2]</code></td><td><code>T21</code></td><td><code>L14</code></td><td>Armed (waiting for hardware trigger)</td></tr>
+            <tr><td><code>led[3]</code></td><td><code>R19</code></td><td><code>L13</code></td><td>Triggered (capture fired / complete)</td></tr>
+            <tr><td><code>led[4..7]</code></td><td><code>V22, U21, T20, W20</code></td><td><code>M15, M14, M12, P14</code></td><td>4-bit build version indicator (optional — disconnect to free LEDs)</td></tr>
           </tbody>
         </table>
       </div>
@@ -1118,7 +1142,7 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger
         </div>
         <div class="faq-item">
           <strong>What boards are verified so far?</strong>
-          <p>First-batch Alchitry Pt V2 (<code>PT_ALPHA</code>, <code>xc7a100tfgg484-2</code>, <code>ft_data[0] = AB13</code>) + FT+ FT601 on a Jetson Orin Nano Linux host. Production Pt V2 (<code>PT_V2</code>, <code>DATA[0] = R14</code>) uses a different Ft+ pin map.</p>
+          <p><strong>Alchitry Pt V2:</strong> first-batch <code>PT_ALPHA</code> (<code>xc7a100tfgg484-2</code>, <code>ft_data[0]=AB13</code>) is live-silicon verified with FT+ on Jetson Orin Nano Linux; production <code>PT_V2</code> (<code>ft_data[0]=R14</code>) is build-verified in Alchitry Labs. <strong>Alchitry Au V2:</strong> <code>AU_V2</code> (<code>xc7a35tftg256-1</code> / <code>-2</code>, <code>C_BOARD=2</code>, <code>ft_data[0]=T8</code>) is build-verified in both Vivado 2025.2 (<code>WNS +0.003 ns</code>, 36/36 IOBUFs) and Alchitry Labs 2.0.64 (<code>WNS +0.322 ns</code>) and was the original 8-ch bench bring-up board (v1.0 runtime-switching bitstream not yet re-tested on Au V2 hardware).</p>
         </div>
         <div class="faq-item">
           <strong>Why SRAM-only loading?</strong>
@@ -1164,6 +1188,21 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger
         if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
         if (e.key === "ArrowLeft") show(idx - 1);
         if (e.key === "ArrowRight") show(idx + 1);
+      });
+      var bTabs = Array.prototype.slice.call(document.querySelectorAll("#board-tabs [data-board]"));
+      var ptPanel = document.getElementById("board-panel-pt");
+      var auPanel = document.getElementById("board-panel-au");
+      bTabs.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var isAu = btn.getAttribute("data-board") === "au";
+          bTabs.forEach(function (b) {
+            var act = b === btn;
+            b.classList.toggle("active", act);
+            b.setAttribute("aria-selected", act ? "true" : "false");
+          });
+          if (ptPanel) ptPanel.style.display = isAu ? "none" : "";
+          if (auPanel) auPanel.style.display = isAu ? "" : "none";
+        });
       });
     })();
   </script>
