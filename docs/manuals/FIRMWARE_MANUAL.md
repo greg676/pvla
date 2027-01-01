@@ -263,12 +263,13 @@ The screenshots in [`docs/media/pvla-bd-tutorial/`](../../docs/media/pvla-bd-tut
 
 ### 9.2 Alchitry Labs / Lucid
 
-An Alchitry Labs project written in Lucid is being added on branch [`feat/alchitry-labs-lucid-example`](https://github.com/greg676/pvla/tree/feat/alchitry-labs-lucid-example/examples/alchitry-labs-lucid) under `examples/alchitry-labs-lucid/`. It instantiates the PVLA Verilog sources from a Lucid top module (`alchitry_top.luc`) and feeds `probe_i` with a demo counter, a small state machine, a strobe, and a slow square wave.
+An Alchitry Labs project written in Lucid is in [`examples/alchitry-labs-lucid/`](../../examples/alchitry-labs-lucid/), with a walkthrough in [`examples/alchitry-labs-lucid/TUTORIAL.md`](../../examples/alchitry-labs-lucid/TUTORIAL.md). It instantiates the PVLA Verilog sources from a Lucid top module (`alchitry_top.luc`) and feeds `probe_i` with a demo counter, a small state machine, a strobe, and a slow square wave.
 
-Two things to check before using it on the first-batch board (seen in the working copy on gj-007, not yet on `main`):
-
-- The project uses the Labs component constraint `Constraints/ft_plus_v2.acf`, and the generated XDC places `ft_data[0]` on `R14`, which is the **production** Pt V2 pin. The first-batch `PT_ALPHA` constraint is in the example folder but is not listed in the project file.
-- The Lucid top sets `C_BOARD(1)` (`PT_V2`).
+1. Open `examples/alchitry-labs-lucid/pvla_lucid_demo.alp` in Alchitry Labs 2.
+2. Check the FT+ constraint for your board. The project defaults to the Labs file `Constraints/ft_plus_v2.acf` (`PINOUT(V2)`, `ft_data[0] = R14`), which is the **production** Pt V2 map. For the tested first-batch board, replace that constraint with `constraint/ft_plus_v2_pt_alpha.acf` (`PINOUT(PT_ALPHA)`, `ft_data[0] = AB13`) and set `#C_BOARD(0)` in `source/alchitry_top.luc`. The checked-in Lucid top sets `#C_BOARD(1)`.
+3. Wire your internal signals to `probe_i` in `alchitry_top.luc`, and keep an LED blink ID.
+4. Build. The tutorial says the Labs default build can miss timing by about 0.04 ns, and recommends the included `tcl/build_vivado.tcl` pass, which it reports as WNS +0.108 ns and WHS +0.062 ns. Those tutorial numbers were not re-measured for this manual.
+5. Load the `.bit` to SRAM only. See the [Hardware Manual](HARDWARE_MANUAL.md#9-loading-a-bitstream-sram-only).
 
 ## 10. Timing and resources
 

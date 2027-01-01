@@ -33,7 +33,7 @@ The other two manuals are:
 
 The first-batch and production Pt V2 differ **only** in `ft_data[13:0]`. The control, byte-enable, clock, and `ft_data[31:14]` pins are the same. The full comparison is in [section 4](#4-reserved-pin-map).
 
-Alchitry says the first batch of Pt V2 boards had a partly scrambled Bank B pinout, and Alchitry Labs supports it with the `PINOUT(PT_ALPHA)` setting. That is why the two revisions need different FT+ data pins.
+Alchitry Labs names the first-batch pinout `PINOUT(PT_ALPHA)` and the production pinout `PINOUT(V2)`. The two revisions put the low FT+ data bits on different FPGA pins, so each board needs its own constraint file.
 
 **How to tell which board you have:** check the product label or your order. If you are not sure, start with the `PT_ALPHA` map only if the board is a first-batch unit. A wrong map gives no FT601 communication.
 
@@ -230,7 +230,7 @@ Then continue with the [Application Manual](APPLICATION_MANUAL.md).
 | `led[1]` is off | The MMCM is not locked. Check that the FT+ is seated and its USB cable is connected, because `ft_clk` comes from the FT601. |
 | After a power cycle the LEDs look different | The board booted its flash design. Load the PVLA bitstream into SRAM again. |
 | `0403:601f` is missing from `lsusb` | Check the FT+ seating and its USB cable. |
-| Device is listed but captures fail | See the [Application Manual troubleshooting](APPLICATION_MANUAL.md#10-troubleshooting-and-faq). Do **not** use software USB resets (`authorized` toggles, `USBDEVFS_RESET`) or ad-hoc D3XX probe scripts; they have wedged the FT601 before. |
+| Device is listed but captures fail | See the [Application Manual troubleshooting](APPLICATION_MANUAL.md#11-troubleshooting-and-faq). Do **not** use software USB resets (`authorized` toggles, `USBDEVFS_RESET`) or ad-hoc D3XX probe scripts; they have wedged the FT601 before. |
 | Captures fail on a production Pt V2 | The production board needs the `PT_V2` pin map (`ft_data[0] = R14`). This combination is not hardware-tested. |
 | Vivado build works but USB does not | Make sure all 36 FT601 `IOBUF`s survived synthesis. See the [Firmware Manual](FIRMWARE_MANUAL.md#8-build-flow). |
 
