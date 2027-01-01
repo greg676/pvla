@@ -209,6 +209,12 @@ Full trigger & recipe reference: **[docs/TRIGGERING.md](docs/TRIGGERING.md)**.
 
 ---
 
+## Manuals
+
+- [Hardware Manual](docs/manuals/HARDWARE_MANUAL.md) — boards, FT+ connection, reserved pins, LEDs, SRAM loading
+- [Firmware Manual](docs/manuals/FIRMWARE_MANUAL.md) — PVLA IP parameters, clocking, runtime modes, trigger, FT601 protocol
+- [Application Manual](docs/manuals/APPLICATION_MANUAL.md) — PulseView overlay install, Width & Prefill, triggers, CLI, host tools
+
 ## License
 
 - **Core IP, RTL, Vivado wizard, examples, simulation, docs, and `host/` tools:** **MIT** ([LICENSE](LICENSE)).
