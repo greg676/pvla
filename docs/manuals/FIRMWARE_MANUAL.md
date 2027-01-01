@@ -250,12 +250,12 @@ Build notes:
 1. In Vivado, open **Settings → IP → Repository**, add `<repo>/ip` (the folder that contains `pvla/component.xml`), and refresh the catalog.
 2. Create a Block Design and add **PVLA** (`greg676:user:pvla:1.0`).
 3. Set `C_BOARD = 0` for the first-batch Pt V2, keep `C_INPUT_PATH = 1`, and set `C_NUM_CH` to the power-on default width you want.
-4. Connect `clk`, `rst_n`, and the FT601 ports to top-level ports. The IP's BD automation connects clock and reset and promotes the `ft_*` ports.
+4. Connect `clk`, `rst_n`, and the single collapsible `FT601` bus interface (`greg676:interface:ft601:1.0`) to top-level ports. The IP's BD automation connects clock/reset and promotes `pvla_0/FT601` to one external `/FT601` interface port (wrapper ports `FT601_*`). Existing BD users upgrading from core revision <= 18 should run `update_ip_catalog -rebuild`, run `upgrade_ip`, remove the old loose `ft_*` ports, reconnect `pvla_0/FT601` to external `/FT601`, and update XDC port names to `FT601_*`.
 5. Connect up to 16 internal signals of your design to `probe_i[15:0]`.
 6. Drive the LEDs from `status_o` and `mmcm_locked_o`, including a blink ID on `led[0]`.
 7. Add the board XDC, set global synthesis, and build.
 
-The worked example is [`examples/pt-alpha-bd-counter-demo/`](../../examples/pt-alpha-bd-counter-demo/): a 16-bit counter clocked by `ft_clk` feeds `probe_i[15:0]`, and `pvla_led_id2` drives the LEDs.
+The worked example is [`examples/pt-alpha-bd-counter-demo/`](../../examples/pt-alpha-bd-counter-demo/): a 16-bit counter clocked by the 100 MHz board `clk` feeds `probe_i[15:0]`, and `pvla_led_id2` drives the LEDs.
 
 | Demo setting | Value |
 |---|---|

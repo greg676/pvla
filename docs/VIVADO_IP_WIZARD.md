@@ -34,7 +34,9 @@ On Artix-7 speed grade -1, 400 MHz fabric clocks are in BUFG spec; HR IOB LVCMOS
 
 ## Block Design
 
-Drop PVLA on the canvas. `bd/bd.tcl` wires clock/reset and promotes `ft_*` ports. It does not call `apply_bd_automation`.
+Drop PVLA on the canvas. All 10 `ft_*` pins (including `ft_clk`) are grouped into a single collapsible **`FT601`** bus interface (`greg676:interface:ft601:1.0` / `ft601_rtl:1.0`, stored in `ip/interfaces/ft601/`). `bd/bd.tcl` wires clock/reset and promotes `pvla_0/FT601` to a single external `/FT601` interface port (generating top-level wrapper ports `FT601_clk`, `FT601_data[31:0]`, `FT601_be[3:0]`, `FT601_rxf_n`, `FT601_txe_n`, `FT601_oe_n`, `FT601_rd_n`, `FT601_wr_n`, `FT601_reset_n`, `FT601_wakeup_n`). It does not call `apply_bd_automation`.
+
+**Upgrading an existing Block Design (core revision <= 18 -> 19):** run `update_ip_catalog -rebuild` and `upgrade_ip [get_ips *pvla*]` (or Reports -> Report IP Status -> Upgrade Selected), delete the old loose `ft_*` BD ports, make `pvla_0/FT601` external as `FT601` (`make_bd_intf_pins_external -name FT601 [get_bd_intf_pins pvla_0/FT601]`), regenerate the HDL wrapper, and update your XDC port names to `FT601_*`.
 
 - Board part `greg676:alchitry_au_v2:part0:1.0` (board repo `<repo>/ip/boards`): wrapper ports `/sys_clock` and `/reset`.
 - Part only: `/clk` and `/rst_n`.

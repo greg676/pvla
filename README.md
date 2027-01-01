@@ -86,7 +86,8 @@ Choose the workflow that fits your project:
 3. To drop PVLA into **your own** Vivado project:
    - Open **Settings → IP → Repository** and add `<repo>/ip`.
    - In your Block Design, add **PVLA** (`greg676:user:pvla:1.0`). Leave `C_INPUT_PATH = 1` (BD Fabric Probes) and `C_NUM_CH = 16` (`probe_i[15:0]` is permanently 16 bits wide; `C_NUM_CH` only sets the power-on default).
-   - Wire up to 16 internal fabric signals to `pvla_0/probe_i[15:0]` (bit `n` = PulseView `Dn`), and add [`examples/pt-alpha-catalog-ip/constraints/pt_alpha_board.xdc`](examples/pt-alpha-catalog-ip/constraints/pt_alpha_board.xdc).
+   - All 10 FT601 pins (including `ft_clk`) are grouped into one collapsible **`FT601`** bus interface (`greg676:interface:ft601:1.0`) promoted to a single external `/FT601` port. Wire up to 16 internal fabric signals to `pvla_0/probe_i[15:0]` (bit `n` = PulseView `Dn`), and add [`examples/pt-alpha-bd-counter-demo/constraints/pt_alpha_board.xdc`](examples/pt-alpha-bd-counter-demo/constraints/pt_alpha_board.xdc) (matches the `FT601_*` wrapper port names).
+   - *Upgrading an existing BD:* run `update_ip_catalog -rebuild`, run `upgrade_ip`, remove the old loose `ft_*` ports, reconnect `pvla_0/FT601` as external `/FT601`, and update XDC port names to `FT601_*`.
    - Set **Global** synthesis on your Block Design so all 36 FT601 `IOBUF`s remain bidirectional:
      ```tcl
      set_property synth_checkpoint_mode None [get_files your_bd.bd]
