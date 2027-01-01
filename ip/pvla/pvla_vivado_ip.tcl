@@ -77,7 +77,6 @@ set_property supported_families {artix7 Production artix7 Production} [ipx::curr
 ipx::infer_bus_interface s_axi_aclk xilinx.com:signal:clock_rtl:1.0 [ipx::current_core]
 ipx::infer_bus_interface clk xilinx.com:signal:clock_rtl:1.0 [ipx::current_core]
 ipx::infer_bus_interface sample_clk xilinx.com:signal:clock_rtl:1.0 [ipx::current_core]
-ipx::infer_bus_interface ft_clk xilinx.com:signal:clock_rtl:1.0 [ipx::current_core]
 ipx::infer_bus_interface s_axi_aresetn xilinx.com:signal:reset_rtl:1.0 [ipx::current_core]
 ipx::infer_bus_interface rst_n xilinx.com:signal:reset_rtl:1.0 [ipx::current_core]
 ipx::infer_bus_interface sample_rst_n xilinx.com:signal:reset_rtl:1.0 [ipx::current_core]
@@ -99,7 +98,27 @@ proc pvla_clk_freq { ifname hz } {
   set_property value_resolve_type generated $p
 }
 pvla_clk_freq clk 100000000
-pvla_clk_freq ft_clk 100000000
+# ── Custom FT601 bus interface (collapses all ft_* pins into one BD port) ─
+set ft_bif [ipx::add_bus_interface FT601 [ipx::current_core]]
+set_property display_name "FT601 245 Sync FIFO" $ft_bif
+set_property abstraction_type_vlnv greg676:interface:ft601_rtl:1.0 $ft_bif
+set_property bus_type_vlnv greg676:interface:ft601:1.0 $ft_bif
+set_property interface_mode master $ft_bif
+foreach {lport pport} {
+  CLK      ft_clk
+  DATA     ft_data
+  BE       ft_be
+  RXF_N    ft_rxf
+  TXE_N    ft_txe
+  OE_N     ft_oe
+  RD_N     ft_rd
+  WR_N     ft_wr
+  RESET_N  ft_reset
+  WAKEUP_N ft_wakeup
+} {
+  set pm [ipx::add_port_map $lport $ft_bif]
+  set_property physical_name $pport $pm
+}
 pvla_clk_freq s_axi_aclk 100000000
 pvla_clk_freq sample_clk 100000000
 
@@ -190,7 +209,7 @@ catch { set_property enablement_dependency {$C_HAS_AXI != 0} [ipx::get_bus_inter
 catch { set_property enablement_dependency {$C_HAS_AXI != 0} [ipx::get_bus_interfaces s_axi_aresetn -of_objects [ipx::current_core]] }
 catch { set_property enablement_dependency {$C_PHY == 0} [ipx::get_bus_interfaces clk -of_objects [ipx::current_core]] }
 catch { set_property enablement_dependency {$C_PHY == 0} [ipx::get_bus_interfaces rst_n -of_objects [ipx::current_core]] }
-catch { set_property enablement_dependency {$C_PHY == 0} [ipx::get_bus_interfaces ft_clk -of_objects [ipx::current_core]] }
+catch { set_property enablement_dependency {$C_PHY == 0} [ipx::get_bus_interfaces FT601 -of_objects [ipx::current_core]] }
 catch { set_property enablement_dependency {$C_PHY == 1 || $C_SAMPLE_CLK_SRC == 1} [ipx::get_bus_interfaces sample_clk -of_objects [ipx::current_core]] }
 catch { set_property enablement_dependency {$C_PHY == 1 || $C_SAMPLE_CLK_SRC == 1} [ipx::get_bus_interfaces sample_rst_n -of_objects [ipx::current_core]] }
 
@@ -312,7 +331,7 @@ catch {
 #   CONFIG.PRIM_IN_FREQ 100.000  CONFIG.PRIMITIVE MMCM
 
 set_property previous_version_for_upgrade greg676:user:pvla:1.0 [ipx::current_core]
-set_property core_revision 18 [ipx::current_core]
+set_property core_revision 19 [ipx::current_core]
 
 ipx::create_xgui_files [ipx::current_core]
 ipx::update_checksums [ipx::current_core]

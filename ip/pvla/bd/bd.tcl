@@ -214,13 +214,27 @@ proc pvla_bd_autoconnect_i { cellpath } {
       }
     }
 
-    pvla_bd_promote_pin [get_bd_pins -quiet $cellpath/ft_clk] ft_clk 1
-    foreach p {ft_wakeup ft_reset ft_rxf ft_txe ft_oe ft_rd ft_wr ft_be ft_data} {
-      pvla_bd_promote_pin [get_bd_pins -quiet $cellpath/$p] $p 0
-    }
-    set ftclk [get_bd_ports -quiet /ft_clk]
-    if {$ftclk ne ""} {
-      catch { set_property CONFIG.FREQ_HZ 100000000 $ftclk }
+    set ft_intf [get_bd_intf_pins -quiet $cellpath/FT601]
+    if {$ft_intf ne ""} {
+      if {![pvla_bd_has_net $ft_intf]} {
+        set ext_ft [get_bd_intf_ports -quiet /FT601]
+        if {$ext_ft eq ""} {
+          catch { set ext_ft [create_bd_intf_port -mode Master -vlnv greg676:interface:ft601_rtl:1.0 FT601] }
+        }
+        if {$ext_ft ne ""} {
+          catch { connect_bd_intf_net $ft_intf $ext_ft }
+        }
+      }
+    } else {
+      # Legacy fallback if FT601 bus interface is absent
+      pvla_bd_promote_pin [get_bd_pins -quiet $cellpath/ft_clk] ft_clk 1
+      foreach p {ft_wakeup ft_reset ft_rxf ft_txe ft_oe ft_rd ft_wr ft_be ft_data} {
+        pvla_bd_promote_pin [get_bd_pins -quiet $cellpath/$p] $p 0
+      }
+      set ftclk [get_bd_ports -quiet /ft_clk]
+      if {$ftclk ne ""} {
+        catch { set_property CONFIG.FREQ_HZ 100000000 $ftclk }
+      }
     }
   } else {
     set sclk [get_bd_pins -quiet $cellpath/sample_clk]

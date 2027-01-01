@@ -29,7 +29,7 @@
 //   Bit n of that net is channel Dn in PulseView.
 // ----------------------------------------------------------------------------
 module demo_signal_counter (
-    input  wire        clk,     // 100 MHz, synchronous with PVLA sampling (ft_clk)
+    input  wire        clk,     // 100 MHz board clock (W19)
     input  wire        rst_n,   // active-low board reset, async to clk
     output reg  [15:0] sig_out  // increments by 1 every clk cycle
 );

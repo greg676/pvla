@@ -150,26 +150,57 @@
       </spirit:vendorExtensions>
     </spirit:busInterface>
     <spirit:busInterface>
-      <spirit:name>ft_clk</spirit:name>
-      <spirit:busType spirit:vendor="xilinx.com" spirit:library="signal" spirit:name="clock" spirit:version="1.0"/>
-      <spirit:abstractionType spirit:vendor="xilinx.com" spirit:library="signal" spirit:name="clock_rtl" spirit:version="1.0"/>
-      <spirit:slave/>
+      <spirit:name>FT601</spirit:name>
+      <spirit:displayName>FT601 245 Sync FIFO</spirit:displayName>
+      <spirit:busType spirit:vendor="greg676" spirit:library="interface" spirit:name="ft601" spirit:version="1.0"/>
+      <spirit:abstractionType spirit:vendor="greg676" spirit:library="interface" spirit:name="ft601_rtl" spirit:version="1.0"/>
+      <spirit:master/>
       <spirit:portMaps>
         <spirit:portMap>
           <spirit:logicalPort><spirit:name>CLK</spirit:name></spirit:logicalPort>
           <spirit:physicalPort><spirit:name>ft_clk</spirit:name></spirit:physicalPort>
         </spirit:portMap>
+        <spirit:portMap>
+          <spirit:logicalPort><spirit:name>DATA</spirit:name></spirit:logicalPort>
+          <spirit:physicalPort><spirit:name>ft_data</spirit:name></spirit:physicalPort>
+        </spirit:portMap>
+        <spirit:portMap>
+          <spirit:logicalPort><spirit:name>BE</spirit:name></spirit:logicalPort>
+          <spirit:physicalPort><spirit:name>ft_be</spirit:name></spirit:physicalPort>
+        </spirit:portMap>
+        <spirit:portMap>
+          <spirit:logicalPort><spirit:name>RXF_N</spirit:name></spirit:logicalPort>
+          <spirit:physicalPort><spirit:name>ft_rxf</spirit:name></spirit:physicalPort>
+        </spirit:portMap>
+        <spirit:portMap>
+          <spirit:logicalPort><spirit:name>TXE_N</spirit:name></spirit:logicalPort>
+          <spirit:physicalPort><spirit:name>ft_txe</spirit:name></spirit:physicalPort>
+        </spirit:portMap>
+        <spirit:portMap>
+          <spirit:logicalPort><spirit:name>OE_N</spirit:name></spirit:logicalPort>
+          <spirit:physicalPort><spirit:name>ft_oe</spirit:name></spirit:physicalPort>
+        </spirit:portMap>
+        <spirit:portMap>
+          <spirit:logicalPort><spirit:name>RD_N</spirit:name></spirit:logicalPort>
+          <spirit:physicalPort><spirit:name>ft_rd</spirit:name></spirit:physicalPort>
+        </spirit:portMap>
+        <spirit:portMap>
+          <spirit:logicalPort><spirit:name>WR_N</spirit:name></spirit:logicalPort>
+          <spirit:physicalPort><spirit:name>ft_wr</spirit:name></spirit:physicalPort>
+        </spirit:portMap>
+        <spirit:portMap>
+          <spirit:logicalPort><spirit:name>RESET_N</spirit:name></spirit:logicalPort>
+          <spirit:physicalPort><spirit:name>ft_reset</spirit:name></spirit:physicalPort>
+        </spirit:portMap>
+        <spirit:portMap>
+          <spirit:logicalPort><spirit:name>WAKEUP_N</spirit:name></spirit:logicalPort>
+          <spirit:physicalPort><spirit:name>ft_wakeup</spirit:name></spirit:physicalPort>
+        </spirit:portMap>
       </spirit:portMaps>
-      <spirit:parameters>
-        <spirit:parameter>
-          <spirit:name>FREQ_HZ</spirit:name>
-          <spirit:value spirit:format="long" spirit:resolve="generated" spirit:id="BUSIFPARAM_VALUE.FT_CLK.FREQ_HZ">100000000</spirit:value>
-        </spirit:parameter>
-      </spirit:parameters>
       <spirit:vendorExtensions>
         <xilinx:busInterfaceInfo>
           <xilinx:enablement>
-            <xilinx:isEnabled xilinx:resolve="dependent" xilinx:id="BUSIF_ENABLEMENT.ft_clk" xilinx:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0)">true</xilinx:isEnabled>
+            <xilinx:isEnabled xilinx:resolve="dependent" xilinx:id="BUSIF_ENABLEMENT.FT601" xilinx:dependency="(spirit:decode(id(&apos;PARAM_VALUE.C_PHY&apos;)) = 0)">true</xilinx:isEnabled>
           </xilinx:enablement>
         </xilinx:busInterfaceInfo>
       </spirit:vendorExtensions>
@@ -1198,7 +1229,7 @@
       </xilinx:taxonomies>
       <xilinx:displayName>PVLA</xilinx:displayName>
       <xilinx:vendorDisplayName>greg676</xilinx:vendorDisplayName>
-      <xilinx:coreRevision>18</xilinx:coreRevision>
+      <xilinx:coreRevision>19</xilinx:coreRevision>
       <xilinx:upgrades>
         <xilinx:canUpgradeFrom>greg676:user:pvla:1.0</xilinx:canUpgradeFrom>
       </xilinx:upgrades>

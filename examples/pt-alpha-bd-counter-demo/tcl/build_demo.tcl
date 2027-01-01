@@ -16,7 +16,8 @@
 #   pvla_0/mmcm_locked_o          -> pvla_led_id2_0/mmcm_locked
 #   pvla_0/status_o               -> pvla_led_id2_0/status
 #   pvla_led_id2_0/led            -> led[7:0]
-#   ft_clk clocks both pvla_0 and demo_signal_counter_0
+#   pvla_0/FT601 -> external /FT601 bus interface (all 10 ft_* signals)
+#   clk (100 MHz board clock) clocks pvla_0, demo_signal_counter_0, and pvla_led_id2_0
 
 if {![info exists part]} {
     set part "xc7a100tfgg484-2"
@@ -48,8 +49,8 @@ update_compile_order -fileset sources_1
 
 create_bd_design $bd_name
 
-# Add the catalog IP first so its block-design hook can promote the FT601
-# pins to top-level ports named ft_clk, ft_data, ft_be, ...
+# Add the catalog IP first so its block-design hook can promote the single
+# FT601 bus interface to the top-level /FT601 interface port.
 create_bd_cell -type ip -vlnv greg676:user:pvla:1.0 pvla_0
 set_property -dict [list \
     CONFIG.C_BOARD {0} \
@@ -134,19 +135,23 @@ proc connect_if_needed {args} {
 ensure_bd_port clk I
 ensure_bd_port rst_n I
 ensure_bd_port led O 7 0
-ensure_bd_port ft_clk I
-ensure_bd_port ft_data IO 31 0
-ensure_bd_port ft_be IO 3 0
-ensure_bd_port ft_rxf I
-ensure_bd_port ft_txe I
-ensure_bd_port ft_oe O
-ensure_bd_port ft_rd O
-ensure_bd_port ft_wr O
-ensure_bd_port ft_reset O
-ensure_bd_port ft_wakeup O
 
-connect_if_needed [get_bd_ports clk] [get_bd_pins pvla_0/clk] [get_bd_pins pvla_led_id2_0/clk]
-connect_if_needed [get_bd_ports ft_clk] [get_bd_pins pvla_0/ft_clk] [get_bd_pins demo_signal_counter_0/clk]
+# Connect pvla_0/FT601 as a single external interface port /FT601
+set ft_intf [get_bd_intf_pins -quiet pvla_0/FT601]
+if {$ft_intf eq ""} {
+    error "pvla_0/FT601 bus interface pin not found"
+}
+if {[get_bd_intf_nets -quiet -of_objects $ft_intf] eq ""} {
+    set ext_ft [get_bd_intf_ports -quiet /FT601]
+    if {$ext_ft eq ""} {
+        make_bd_intf_pins_external -name FT601 $ft_intf
+    } else {
+        connect_bd_intf_net $ft_intf $ext_ft
+    }
+}
+
+connect_if_needed [get_bd_ports clk] [get_bd_pins pvla_0/clk] \
+    [get_bd_pins demo_signal_counter_0/clk] [get_bd_pins pvla_led_id2_0/clk]
 
 connect_if_needed [get_bd_ports rst_n] [get_bd_pins pvla_0/rst_n] \
     [get_bd_pins demo_signal_counter_0/rst_n] [get_bd_pins pvla_led_id2_0/rst_n]
@@ -158,12 +163,7 @@ connect_if_needed [get_bd_pins pvla_0/mmcm_locked_o] [get_bd_pins pvla_led_id2_0
 connect_if_needed [get_bd_pins pvla_0/status_o] [get_bd_pins pvla_led_id2_0/status]
 connect_if_needed [get_bd_pins pvla_led_id2_0/led] [get_bd_ports led]
 
-foreach p {ft_data ft_be ft_rxf ft_txe ft_oe ft_rd ft_wr ft_reset ft_wakeup} {
-    connect_if_needed [get_bd_ports $p] [get_bd_pins pvla_0/$p]
-}
-
 catch { set_property CONFIG.FREQ_HZ 100000000 [get_bd_ports clk] }
-catch { set_property CONFIG.FREQ_HZ 100000000 [get_bd_ports ft_clk] }
 catch { set_property CONFIG.POLARITY ACTIVE_LOW [get_bd_ports rst_n] }
 
 regenerate_bd_layout

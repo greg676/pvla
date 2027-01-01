@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import xml.etree.ElementTree as _ET
 import sys
 from pathlib import Path
 
@@ -117,6 +118,16 @@ def main() -> int:
     ]
     for rel in hdl + xdc + meta:
         must_exist(IP / rel)
+
+    ft_bus_dir = REPO / "ip" / "interfaces" / "ft601"
+    for rel in ("ft601.xml", "ft601_rtl.xml"):
+        p_ft = ft_bus_dir / rel
+        must_exist(p_ft)
+        if p_ft.is_file():
+            try:
+                _ET.parse(p_ft)
+            except _ET.ParseError as exc:
+                err(f"{p_ft} is not well-formed: {exc}")
 
     must_exist(AU / "tcl" / "pvla_bd_example.tcl")
     PT = REPO / "examples" / "pt-alpha-catalog-ip"
@@ -342,6 +353,8 @@ def main() -> int:
         "PORT_ENABLEMENT.s_axi_aclk", "PORT_ENABLEMENT.sample_clk",
         "PORT_ENABLEMENT.sample_rst_n", "xilinx_blockdiagram",
         "BUSIFPARAM_VALUE.CLK.FREQ_HZ",
+        "BUSIF_ENABLEMENT.FT601",
+        "ft601_rtl",
     ):
         if token not in xml:
             err(f"component.xml missing {token!r}")
