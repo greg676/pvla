@@ -1,6 +1,13 @@
 `timescale 1ns / 1ps
 // Exact window dumps: 256 B, 4096 B, default 18436 B, plus a wrapped
 // pre-trigger buffer. QUERY status follows with the buffer-relative index.
+//
+// Since the 4 KiB FT601 block-framing fix, every dump tail and every
+// 16-byte QUERY status reply is followed by zero pad words up to the next
+// 4 KiB boundary plus two pipeline words, and the FPGA does not accept host
+// OUT commands while it pads. After each payload the host model waits for
+// the padded block to finish and drops the zero padding, as the pvla
+// driver does.
 module tb_pvla_capture_window;
     localparam [31:0] MAGIC = 32'h5000_0000;
 
@@ -97,6 +104,48 @@ module tb_pvla_capture_window;
         end
     endtask
 
+
+    // Wait until the padded reply block has finished: no new IN word for
+    // 64 clocks (the caller has already received the payload).
+    task wait_block_done;
+        integer quiet;
+        integer guard;
+        integer seen;
+        begin
+            quiet = 0;
+            guard = 0;
+            seen  = inq_w;
+            while ((quiet < 64) && (guard < 200000)) begin
+                tick;
+                guard = guard + 1;
+                if (inq_w != seen) begin
+                    seen  = inq_w;
+                    quiet = 0;
+                end else
+                    quiet = quiet + 1;
+            end
+        end
+    endtask
+
+    // Drop the zero padding that follows a payload in the finished block.
+    task drop_padding;
+        input [8*8-1:0] what;
+        integer n;
+        begin
+            wait_block_done;
+            n = 0;
+            while (inq_r != inq_w) begin
+                if (inq[inq_r[14:0]] !== 32'd0) begin
+                    $display("FAIL %0s padding word %0d = %08x is not zero",
+                             what, n, inq[inq_r[14:0]]);
+                    errors = errors + 1;
+                end
+                inq_r = inq_r + 1;
+                n = n + 1;
+            end
+        end
+    endtask
+
     task cfg_pattern;
         input [31:0] pre;
         input [31:0] post;
@@ -127,8 +176,9 @@ module tb_pvla_capture_window;
                 last_w = w;
                 dump_n = dump_n + 1;
             end
-            // No leftover sample word may precede QUERY status.
-            repeat (40) tick;
+            // Drop the dump's 4 KiB block padding. No leftover sample
+            // word may precede QUERY status.
+            drop_padding("dump");
             if (inq_w != inq_r) begin
                 $display("FAIL leftover IN words before QUERY (%0d)", inq_w - inq_r);
                 errors = errors + 1;
@@ -138,6 +188,7 @@ module tb_pvla_capture_window;
             pop_word(w);
             pop_word(w);
             pop_word(status3);
+            drop_padding("status");
             if (dump_n != want_words) begin
                 $display("FAIL dump words %0d want %0d", dump_n, want_words);
                 errors = errors + 1;
