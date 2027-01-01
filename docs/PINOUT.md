@@ -6,12 +6,15 @@ Every pin listed below is taken directly from [`examples/pt-alpha-catalog-ip/con
 
 ## Summary: Reserved vs. Free for Your Design
 
+Bank B is mostly free, but pins B3 through B24 carry FT+ data lines while the FT+ is fitted.
+
 | Resource / Connector | Status | Count | Notes |
 |---|---|---|---|
-| **Alchitry Bank A connector (FT+ FT601)** | **Reserved (Required)** | 44 pins | Occupied by the FT+ USB3 bridge. **Keep Bank A completely clear of your own design I/O.** |
+| **Alchitry Bank A connector (FT+ FT601)** | **Reserved (Required)** | 28 pins | FT601 clock, control signals, byte enables, and `ft_data[31:16]`. **Keep Bank A completely clear of your own design I/O.** |
 | **Onboard system (`clk`, `rst_n`)** | **Reserved (Required)** | 2 pins | `W19` (100 MHz board oscillator) and `N15` (active-low reset). |
 | **Onboard LEDs (`led[0..7]`)** | **Optional Status** | 8 pins | Driven by `pvla_led_id2` for heartbeat/lock/armed/triggered status. Disconnect or remove `pvla_led_id2` to reclaim `P19..W20`. |
-| **Alchitry Bank B connector** | **Free for your design** | All Bank B I/O | Completely untouched by PVLA — available for your own I/O and stacked Alchitry elements. |
+| **Alchitry Bank B connector (`B3`–`B24`, FT+)** | **Reserved (Required)** | 16 pins | Carries `ft_data[15:0]` while the FT+ is fitted. Do not assign user I/O to these pins. |
+| **Alchitry Bank B connector (`B27`–`B78`)** | **Free for your design** | 36 pins | Untouched by PVLA and the FT+ — available for your own I/O and stacked Alchitry elements. |
 | **DDR3 / MIG** | **Free for your design** | 100% free | PVLA buffers strictly in Artix-7 BRAM (default 16 RAMB36 = 64 KiB) and never instantiates MIG/DDR3. |
 | **Onboard USB-JTAG / UART (`0403:6010`)** | **Free for your design** | 100% free | Untouched by PVLA; JTAG stays free for SRAM loading and UART stays free for your design. |
 
@@ -63,26 +66,26 @@ Total constrained pins in the reference top: **54 pins** (46 required + 8 option
 | `ft_be[2]` | `L1` | Bank 35 | Bank A (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 byte enable 2 (IOBUF) |
 | `ft_be[3]` | `F3` | Bank 35 | Bank A (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 byte enable 3 (IOBUF) |
 
-### 5. FT601 32-bit Bidirectional Data Bus — Bank A Connector (Required — 32 IOBUF pins)
+### 5. FT601 32-bit Bidirectional Data Bus — Bank B `B3`–`B24` & Bank A `A17`–`A42` (Required — 32 IOBUF pins)
 
 | Signal | FPGA Pin | Xilinx IO Bank | Connector / Location | Dir / IOSTD | Purpose |
 |---|---|---|---|---|---|
-| `ft_data[0]` | `AB13` | Bank 13 | Bank A (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 0 (IOBUF) |
-| `ft_data[1]` | `AA13` | Bank 13 | Bank A (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 1 (IOBUF) |
-| `ft_data[2]` | `AA11` | Bank 13 | Bank A (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 2 (IOBUF) |
-| `ft_data[3]` | `AA10` | Bank 13 | Bank A (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 3 (IOBUF) |
-| `ft_data[4]` | `AB12` | Bank 13 | Bank A (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 4 (IOBUF) |
-| `ft_data[5]` | `AB11` | Bank 13 | Bank A (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 5 (IOBUF) |
-| `ft_data[6]` | `Y14` | Bank 13 | Bank A (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 6 (IOBUF) |
-| `ft_data[7]` | `W14` | Bank 13 | Bank A (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 7 (IOBUF) |
-| `ft_data[8]` | `AB15` | Bank 13 | Bank A (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 8 (IOBUF) |
-| `ft_data[9]` | `AA15` | Bank 13 | Bank A (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 9 (IOBUF) |
-| `ft_data[10]` | `W16` | Bank 13 | Bank A (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 10 (IOBUF) |
-| `ft_data[11]` | `W15` | Bank 13 | Bank A (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 11 (IOBUF) |
-| `ft_data[12]` | `AB17` | Bank 13 | Bank A (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 12 (IOBUF) |
-| `ft_data[13]` | `AB16` | Bank 13 | Bank A (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 13 (IOBUF) |
-| `ft_data[14]` | `V19` | Bank 14 | Bank A (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 14 (IOBUF) |
-| `ft_data[15]` | `V18` | Bank 14 | Bank A (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 15 (IOBUF) |
+| `ft_data[0]` | `AB13` | Bank 13 | Bank B `B3` (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 0 (IOBUF) |
+| `ft_data[1]` | `AA13` | Bank 13 | Bank B `B5` (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 1 (IOBUF) |
+| `ft_data[2]` | `AA11` | Bank 13 | Bank B `B4` (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 2 (IOBUF) |
+| `ft_data[3]` | `AA10` | Bank 13 | Bank B `B6` (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 3 (IOBUF) |
+| `ft_data[4]` | `AB12` | Bank 13 | Bank B `B9` (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 4 (IOBUF) |
+| `ft_data[5]` | `AB11` | Bank 13 | Bank B `B11` (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 5 (IOBUF) |
+| `ft_data[6]` | `Y14` | Bank 13 | Bank B `B10` (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 6 (IOBUF) |
+| `ft_data[7]` | `W14` | Bank 13 | Bank B `B12` (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 7 (IOBUF) |
+| `ft_data[8]` | `AB15` | Bank 13 | Bank B `B15` (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 8 (IOBUF) |
+| `ft_data[9]` | `AA15` | Bank 13 | Bank B `B17` (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 9 (IOBUF) |
+| `ft_data[10]` | `W16` | Bank 13 | Bank B `B16` (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 10 (IOBUF) |
+| `ft_data[11]` | `W15` | Bank 13 | Bank B `B18` (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 11 (IOBUF) |
+| `ft_data[12]` | `AB17` | Bank 13 | Bank B `B21` (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 12 (IOBUF) |
+| `ft_data[13]` | `AB16` | Bank 13 | Bank B `B23` (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 13 (IOBUF) |
+| `ft_data[14]` | `V19` | Bank 14 | Bank B `B22` (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 14 (IOBUF) |
+| `ft_data[15]` | `V18` | Bank 14 | Bank B `B24` (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 15 (IOBUF) |
 | `ft_data[16]` | `G4` | Bank 35 | Bank A (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 16 (IOBUF) |
 | `ft_data[17]` | `H3` | Bank 35 | Bank A (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 17 (IOBUF) |
 | `ft_data[18]` | `G3` | Bank 35 | Bank A (FT+) | INOUT / LVCMOS33 (8 mA, FAST) | FT601 data bit 18 (IOBUF) |

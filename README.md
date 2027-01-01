@@ -11,7 +11,7 @@ Open-source **internal FPGA logic analyzer** IP (`greg676:user:pvla:1.0`). Drop 
 ## Table of Contents
 
 1. [Features & Runtime Modes](#features--runtime-modes)
-2. [Hardware Needed (Bank A Reserved, Bank B Free)](#hardware-needed-bank-a-reserved-bank-b-free)
+2. [Hardware Needed (Bank A Reserved, Bank B Mostly Free)](#hardware-needed-bank-a-reserved-bank-b-mostly-free)
 3. [Install — FPGA Side (Vivado BD, Lucid, or Prebuilt)](#install--fpga-side)
 4. [Load to FPGA (SRAM Only)](#load-to-fpga-sram-only)
 5. [Install — Host Side (PulseView 0.4.2 / libsigrok Overlay)](#install--host-side-pulseview-042--libsigrok-overlay)
@@ -42,7 +42,7 @@ Switch capture width and sample rate **at runtime from PulseView** over FT601 `C
 
 ---
 
-## Hardware Needed (Bank A Reserved, Bank B Free)
+## Hardware Needed (Bank A Reserved, Bank B Mostly Free)
 
 - **FPGA board (selectable via `C_BOARD`):**
   - **Alchitry Pt V2** — first-batch `PT_ALPHA` (`C_BOARD=0`, `xc7a100tfgg484-2`, `ft_data[0] = AB13`, live silicon verified) or production `PT_V2` (`C_BOARD=1`, `ft_data[0] = R14`, build verified).
@@ -50,11 +50,11 @@ Switch capture width and sample rate **at runtime from PulseView** over FT601 `C
 - **USB3 bridge:** **Alchitry FT+** (FT601 Sync 245, USB ID `0403:601f`) mounted on the Pt V2 **A-bank connector**.
 - **Host:** Linux / NVIDIA Jetson Orin Nano (bench-verified). Standard x86_64 Linux is expected to work with the same overlay.
 
-> **Pin reservation rule:** Because the FT+ board sits on the Pt V2 **A-bank connector**, designs that use PVLA **must keep Bank A clear of their own I/O**. **Bank B stays completely free** for your own I/O and stacked Alchitry boards, and DDR3/MIG and onboard USB-JTAG (`0403:6010`) remain untouched.
+> **Pin reservation rule:** Because the FT+ board sits on the Pt V2 **A-bank connector**, designs that use PVLA **must keep Bank A clear of their own I/O**. **Bank B is mostly free, but pins B3 through B24 carry FT+ data lines while the FT+ is fitted.** Use Bank B `B27`–`B78` for your own I/O and stacked Alchitry boards. DDR3/MIG and onboard USB-JTAG (`0403:6010`) remain untouched.
 
 | Pin Group | Pins | Xilinx IO Bank | Status |
 |---|---|---|---|
-| FT601 clock, 32-bit data, 4-bit BE, 7 ctrl | 44 pins (`H4`, `AB13..M3`, `M2..F3`, `N2..AB22`) | Banks 13, 14, 35 | **Reserved (Bank A / FT+)** |
+| FT601 clock, 32-bit data, 4-bit BE, 7 ctrl | 44 pins (`H4`, `AB13..M3`, `M2..F3`, `N2..AB22`) | Banks 13, 14, 35 | **Reserved (Bank A + Bank B `B3`–`B24` / FT+)** |
 | Board oscillator & reset | `clk` (`W19`), `rst_n` (`N15`) | Bank 14 | **Reserved (Onboard)** |
 | Status LEDs | `led[0..7]` (`P19..W20`) | Bank 14 | **Optional** (user can free) |
 | Bank B connector (`B27`–`B78`), DDR3, USB-JTAG | Au V2: FT+ uses Bank A `A3`–`A42` (28 pins) + Bank B `B3`–`B24` (16 pins); `B27`–`B78` (36 pins), DDR3, and `0403:6010` remain free. See `docs/PINOUT.md` for both Pt V2 and Au V2. | — | **Free for your design** |

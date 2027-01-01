@@ -2,7 +2,7 @@
 //
 // Drops the PVLA Verilog IP (greg676:user:pvla:1.0) into a Lucid design so you
 // can scope internal FPGA fabric signals in PulseView over the Ft+ (FT601)
-// element on Bank A, leaving Bank B free for your own boards and user I/O.
+// element on Bank A. Bank B is mostly free, but pins B3 through B24 carry FT+ data lines while the FT+ is fitted.
 //
 // Onboard LED map (shared Pt V2 standard):
 //   led[0]    = ID 2 blink pattern (2 quick blinks, 0.5 s off, repeating)
@@ -19,7 +19,7 @@ module alchitry_top (
     output usb_tx,          // USB->Serial output
 
     // Ft+ (FT601) on Bank A — keep Bank A clear of other user I/O.
-    // Bank B remains completely free for other elements and user signals.
+    // Bank B is mostly free, but pins B3 through B24 carry FT+ data lines while the FT+ is fitted.
     input ft_clk,           // FT601 100 MHz clock (H4)
     input ft_rxf,           // FT601 Rx Full (active low)
     input ft_txe,           // FT601 Tx Empty (active low)
