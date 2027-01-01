@@ -1,5 +1,7 @@
 # Vivado IP Wizard
 
+For the full step-by-step walkthrough with screenshots, see the [Vivado IP User Guide](VIVADO_GUIDE.md).
+
 ## Add the catalog
 
 1. Open the user design in Vivado.

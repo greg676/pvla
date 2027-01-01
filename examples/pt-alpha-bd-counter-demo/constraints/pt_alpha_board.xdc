@@ -87,8 +87,8 @@ set_property PACKAGE_PIN D2   [get_ports {FT601_data[30]}]
 set_property PACKAGE_PIN M3   [get_ports {FT601_data[31]}]
 set_property IOSTANDARD LVCMOS33 [get_ports {FT601_data[*]}]
 
-set_property SLEW FAST [get_ports {FT601_data[*] ft_be[*] ft_oe ft_rd ft_wr}]
-set_property DRIVE 8   [get_ports {FT601_data[*] ft_be[*] ft_oe ft_rd ft_wr ft_reset ft_wakeup}]
+set_property SLEW FAST [get_ports {FT601_data[*] FT601_be[*] FT601_oe_n FT601_rd_n FT601_wr_n}]
+set_property DRIVE 8   [get_ports {FT601_data[*] FT601_be[*] FT601_oe_n FT601_rd_n FT601_wr_n FT601_reset_n FT601_wakeup_n}]
 
 set_clock_groups -asynchronous \
     -group [get_clocks -include_generated_clocks clk_100mhz] \
@@ -96,10 +96,10 @@ set_clock_groups -asynchronous \
 
 # FT601 I/O timing at top-level. Same numbers as the catalog timing map:
 # DS_FT600Q-FT601Q AC + ~0.4 ns Ft+ connector; 0.900 ns output budget.
-set_input_delay  -clock [get_clocks ft_clk] -max 7.400 [get_ports {FT601_data[*] ft_be[*] ft_rxf ft_txe}]
-set_input_delay  -clock [get_clocks ft_clk] -min 0.600 [get_ports {FT601_data[*] ft_be[*] ft_rxf ft_txe}]
-set_output_delay -clock [get_clocks ft_clk] -max 0.900 [get_ports {FT601_oe_n FT601_rd_n FT601_wr_n FT601_data[*] ft_be[*]}]
-set_output_delay -clock [get_clocks ft_clk] -min -0.100 [get_ports {FT601_oe_n FT601_rd_n FT601_wr_n FT601_data[*] ft_be[*]}]
+set_input_delay  -clock [get_clocks ft_clk] -max 7.400 [get_ports {FT601_data[*] FT601_be[*] FT601_rxf_n FT601_txe_n}]
+set_input_delay  -clock [get_clocks ft_clk] -min 0.600 [get_ports {FT601_data[*] FT601_be[*] FT601_rxf_n FT601_txe_n}]
+set_output_delay -clock [get_clocks ft_clk] -max 0.900 [get_ports {FT601_oe_n FT601_rd_n FT601_wr_n FT601_data[*] FT601_be[*]}]
+set_output_delay -clock [get_clocks ft_clk] -min -0.100 [get_ports {FT601_oe_n FT601_rd_n FT601_wr_n FT601_data[*] FT601_be[*]}]
 
 set_false_path -from [get_ports rst_n]
 set_false_path -to [get_ports FT601_reset_n]
