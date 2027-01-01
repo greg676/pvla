@@ -27,7 +27,9 @@ PVLA samples up to 16 internal FPGA signals on `probe_i[15:0]`, packs the sample
 
 PVLA uses FPGA fabric and BRAM only. It does not use DDR3/MIG, and it does not use the USB-JTAG link, so both stay free for your design.
 
-> [Diagram: PVLA IP block diagram: probe_i, source mux, 4-bit deserializer, packers, sequential trigger, pre-trigger BRAM, FT601 PHY, MMCM, command decoder. Lucid, coming]
+![PVLA IP block diagram](../images/manuals/04-ip-block-diagram.png)
+
+[Edit in Lucid](https://lucid.app/lucidchart/037169ed-15da-48fc-a4c7-713a95ca3347/edit) — page “4 IP block diagram”.
 
 Sources: [`ip/pvla/hdl/`](../../ip/pvla/hdl/), [`ip/pvla/component.xml`](../../ip/pvla/component.xml).
 
@@ -104,7 +106,9 @@ The example tops connect `status_o[0]` to `led[2]` (armed), `status_o[1]` to `le
 - The clock tree is MMCM → BUFG only. There is no BUFG → BUFGMUX cascade, which avoids the Artix-7 `Place 30-120` error.
 - The FT601 interface runs on `ft_clk` (100 MHz). The board `clk` is used for FT601 reset timing.
 
-> [Diagram: Clock tree: ft_clk 100 MHz to MMCM, outputs clk100/clk200/clk400, clk200 to core, clk400 to 2:1 deserializer, divider for 16-bit rates, board clk W19 to reset logic. Lucid, coming]
+![PVLA clock tree](../images/manuals/05-clock-tree.png)
+
+[Edit in Lucid](https://lucid.app/lucidchart/037169ed-15da-48fc-a4c7-713a95ca3347/edit) — page “5 Clock tree”.
 
 ## 4. Runtime capture modes
 
@@ -143,7 +147,9 @@ Packing inside one 32-bit USB word (oldest sample first):
 
 Pre-trigger depth: with the default 16 RAMB36 the buffer holds 16,384 words. At 8-bit that is 65,536 samples; the pre-trigger depth actually kept is at most 65,532 samples (one word less).
 
-> [Diagram: Capture timeline: ARM, circular prefill, trigger point, post-trigger count, freeze, dump, with pre-trigger percentage marked. Lucid, coming]
+![PVLA capture timeline](../images/manuals/06-capture-timeline.png)
+
+[Edit in Lucid](https://lucid.app/lucidchart/037169ed-15da-48fc-a4c7-713a95ca3347/edit) — page “6 Capture timeline”.
 
 ## 6. Sequential trigger
 
@@ -161,7 +167,9 @@ Pre-trigger depth: with the default 16 RAMB36 the buffer holds 16,384 words. At 
 
 If a qualified pulse is shorter than `pulse_min`, only that stage restarts. If it is longer than `pulse_max`, the whole sequence goes back to stage 0.
 
-> [Diagram: Sequential trigger flow: ARM, S0, S1, S2, S3 with pulse-width checks, restart and reset paths, trigger fired. Lucid, coming]
+![PVLA sequential trigger flow](../images/manuals/07-sequential-trigger.png)
+
+[Edit in Lucid](https://lucid.app/lucidchart/037169ed-15da-48fc-a4c7-713a95ca3347/edit) — page “7 Sequential trigger”.
 
 How to set up triggers from the host is in the [Application Manual](APPLICATION_MANUAL.md#6-trigger-popup) and [docs/TRIGGERING.md](../TRIGGERING.md).
 
@@ -257,7 +265,9 @@ The worked example is [`examples/pt-alpha-bd-counter-demo/`](../../examples/pt-a
 | `C_PRETRIG_BRAM` | 16 |
 | `C_TRIG_STAGES` | 4 |
 
-> [Diagram: Block Design view: demo_signal_counter to pvla_0 probe_i, pvla_led_id2, external ports clk, rst_n, led, ft_*. Lucid, coming]
+![PVLA Block Design counter demo](../images/manuals/08-block-design.png)
+
+[Edit in Lucid](https://lucid.app/lucidchart/037169ed-15da-48fc-a4c7-713a95ca3347/edit) — page “8 Block Design view”.
 
 The screenshots in [`docs/media/pvla-bd-tutorial/`](../../docs/media/pvla-bd-tutorial/) show the IP catalog and customization dialog.
 
@@ -268,7 +278,7 @@ An Alchitry Labs project written in Lucid is in [`examples/alchitry-labs-lucid/`
 1. Open `examples/alchitry-labs-lucid/pvla_lucid_demo.alp` in Alchitry Labs 2.
 2. Check the FT+ constraint for your board. The project defaults to the Labs file `Constraints/ft_plus_v2.acf` (`PINOUT(V2)`, `ft_data[0] = R14`), which is the **production** Pt V2 map. For the tested first-batch board, replace that constraint with `constraint/ft_plus_v2_pt_alpha.acf` (`PINOUT(PT_ALPHA)`, `ft_data[0] = AB13`) and set `#C_BOARD(0)` in `source/alchitry_top.luc`. The checked-in Lucid top sets `#C_BOARD(1)`.
 3. Wire your internal signals to `probe_i` in `alchitry_top.luc`, and keep an LED blink ID.
-4. Build. The tutorial says the Labs default build can miss timing by about 0.04 ns, and recommends the included `tcl/build_vivado.tcl` pass, which it reports as WNS +0.108 ns and WHS +0.062 ns. Those tutorial numbers were not re-measured for this manual.
+4. Build. The tutorial says a plain Alchitry Labs build now closes timing: WNS +0.140 ns and WHS +0.060 ns on the production pinout, and WNS +0.028 ns and WHS +0.089 ns on `PT_ALPHA`, with 36/36 FT601 IOBUFs. `tcl/build_vivado.tcl` is an optional extra pass. Those tutorial numbers were not re-measured for this manual.
 5. Load the `.bit` to SRAM only. See the [Hardware Manual](HARDWARE_MANUAL.md#9-loading-a-bitstream-sram-only).
 
 ## 10. Timing and resources

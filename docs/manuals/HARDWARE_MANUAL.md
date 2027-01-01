@@ -21,7 +21,9 @@ The other two manuals are:
 10. [Hardware troubleshooting](#10-hardware-troubleshooting)
 11. [Related documents](#11-related-documents)
 
-> [Diagram: System overview: user FPGA design, PVLA IP, FT+ FT601, USB 3 cable, host PC running PulseView. Lucid, coming]
+![PVLA system overview: user FPGA design, PVLA IP, FT+ FT601, USB 3 cable, host PC running PulseView](../images/manuals/01-system-overview.png)
+
+[Edit in Lucid](https://lucid.app/lucidchart/9ea1a314-0e40-4ae7-b8f9-172b8219f444/edit) — page “1 System overview”.
 
 ## 1. Supported boards
 
@@ -63,9 +65,11 @@ So in practice:
 - **Bank B is mostly free, but not completely.** The 16 Bank B pins `B3`–`B24` carry `ft_data[15:0]`. The other 36 Bank B connector pins are not used by PVLA and stay available for your own I/O or other boards.
 - The pins on the **bottom-side** connectors of the Pt V2 go to different FPGA pins from the FT+ signals (checked against the Alchitry Labs 2.0.64 pin tables), so bottom-side boards do not share FPGA pins with the FT+. Whether a bottom board fits mechanically next to a top-mounted FT+ is not covered here.
 
-> **Note on other PVLA documents:** the root README and [docs/PINOUT.md](../PINOUT.md) say "Bank B stays completely free". The pin tables show that `ft_data[15:0]` sits on Bank B connector pins `B3`–`B24`. Treat those 16 pins as reserved while the FT+ is fitted.
+> **Note on other PVLA documents:** the root README and [docs/PINOUT.md](../PINOUT.md) describe Bank B as unused by PVLA. The Labs pin tables show that `ft_data[15:0]` sits on Bank B connector pins `B3`–`B24`. Treat those 16 pins as reserved while the FT+ is fitted. `B27`–`B78` are free.
 
-> [Diagram: Pt V2 top view with Bank A and Bank B connectors, FT+ signals colored by connector, and free pins marked. Lucid, coming]
+![Pt V2 top connector pin usage: Bank A FT+ pins, Bank B B3-B24 ft_data[15:0] reserved, Bank B B27-B78 free](../images/manuals/02-bank-a-bank-b-pins.png)
+
+[Edit in Lucid](https://lucid.app/lucidchart/9ea1a314-0e40-4ae7-b8f9-172b8219f444/edit) — page “2 Bank A and Bank B pins”.
 
 ## 4. Reserved pin map
 
@@ -173,7 +177,9 @@ The LED mapping is defined by the example tops ([`examples/pt-alpha-catalog-ip/r
 | `led[3]` | `R19` | Triggered (`status_o[1]`). |
 | `led[4..7]` | `V22`, `U21`, `T20`, `W20` | Build version `4'b0001`, lowest bit on `led[4]`. So `led[4]` is on and `led[5..7]` are off. |
 
-> [Diagram: LED blink-ID 2 timing waveform over two cycles, with led[1..7] states. Lucid, coming]
+![LED blink-ID 2 timing waveform over two cycles, with led[1..7] states](../images/manuals/03-led-blink-id-2.png)
+
+[Edit in Lucid](https://lucid.app/lucidchart/9ea1a314-0e40-4ae7-b8f9-172b8219f444/edit) — page “3 LED blink-ID 2”.
 
 ## 7. USB IDs
 
