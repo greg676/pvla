@@ -1,6 +1,13 @@
 `timescale 1ns / 1ps
 // Back-to-back ARM -> dump -> QUERY and ABORT -> ARM -> dump -> QUERY.
 // Sample dumps must contain only packed counter words. Status is QUERY-only.
+//
+// Since the 4 KiB FT601 block-framing fix, every dump tail and every
+// 16-byte QUERY status reply is followed by zero pad words up to the next
+// 4 KiB boundary plus two pipeline words, and the FPGA does not accept host
+// OUT commands while it pads. The host model below waits for each padded
+// block to finish, keeps the payload words and drops the zero padding,
+// like the pvla driver does.
 module tb_pvla_capture_repeat;
     localparam [31:0] MAGIC = 32'h5000_0000;
 
@@ -18,13 +25,14 @@ module tb_pvla_capture_repeat;
     reg         host_drive;
     reg  [31:0] dump [0:63];
     reg  [31:0] status [0:3];
-    reg  [31:0] inq [0:255];
+    // Holds a whole padded 4 KiB block (1024 + 2 pipeline words).
+    reg  [31:0] inq [0:4095];
     integer     inq_w = 0;
     integer     inq_r = 0;
 
     always @(negedge clk) begin
         if (!rst && (ft_wr === 1'b0) && (^ft_data !== 1'bx)) begin
-            inq[inq_w[7:0]] <= ft_data;
+            inq[inq_w[11:0]] <= ft_data;
             inq_w <= inq_w + 1;
         end
     end
@@ -133,7 +141,7 @@ module tb_pvla_capture_repeat;
                 errors = errors + 1;
                 w = 32'hxxxx_xxxx;
             end else begin
-                w = inq[inq_r[7:0]];
+                w = inq[inq_r[11:0]];
                 inq_r = inq_r + 1;
             end
         end
@@ -147,25 +155,70 @@ module tb_pvla_capture_repeat;
         end
     endtask
 
+    function is_packed;
+        input [31:0] w;
+        begin
+            is_packed = (^w !== 1'bx) && ((w[7:0] + 8'd1) == w[15:8]);
+        end
+    endfunction
+
+    // Wait until the padded reply block has finished: at least one IN word
+    // arrived and no new IN word for 64 clocks.
+    task wait_block_done;
+        integer quiet;
+        integer guard;
+        integer seen;
+        begin
+            guard = 0;
+            while ((inq_r == inq_w) && (guard < 20000)) begin
+                tick;
+                guard = guard + 1;
+            end
+            quiet = 0;
+            seen  = inq_w;
+            while ((quiet < 64) && (guard < 200000)) begin
+                tick;
+                guard = guard + 1;
+                if (inq_w != seen) begin
+                    seen  = inq_w;
+                    quiet = 0;
+                end else
+                    quiet = quiet + 1;
+            end
+        end
+    endtask
+
+    // Drop the zero padding that follows a payload in the finished block.
+    task drop_padding;
+        input [8*8-1:0] what;
+        integer n;
+        begin
+            n = 0;
+            while (inq_r != inq_w) begin
+                if (inq[inq_r[11:0]] !== 32'd0) begin
+                    $display("FAIL %0s padding word %0d = %08x is not zero",
+                             what, n, inq[inq_r[11:0]]);
+                    errors = errors + 1;
+                end
+                inq_r = inq_r + 1;
+                n = n + 1;
+            end
+        end
+    endtask
+
     task read_dump;
         input integer nwords;
-        integer k;
-        integer idle;
         begin
             dump_n = 0;
-            idle = 0;
-            // Immediate captures can clamp the window below the CFG max.
-            while ((dump_n < nwords) && (idle < 4000)) begin
-                if (inq_r != inq_w) begin
-                    dump[dump_n] = inq[inq_r[7:0]];
-                    inq_r = inq_r + 1;
-                    dump_n = dump_n + 1;
-                    idle = 0;
-                end else begin
-                    tick;
-                    idle = idle + 1;
-                end
+            wait_block_done;
+            // Payload = leading packed-sample words; the rest is padding.
+            while ((inq_r != inq_w) && is_packed(inq[inq_r[11:0]])) begin
+                if (dump_n < 64)
+                    dump[dump_n] = inq[inq_r[11:0]];
+                inq_r  = inq_r + 1;
+                dump_n = dump_n + 1;
             end
+            drop_padding("dump");
             if (dump_n < 5) begin
                 $display("FAIL dump too short %0d", dump_n);
                 errors = errors + 1;
@@ -177,8 +230,10 @@ module tb_pvla_capture_repeat;
         integer k;
         begin
             host_out(cmd(8'h02));
+            wait_block_done;
             for (k = 0; k < 4; k = k + 1)
                 host_in_word(status[k]);
+            drop_padding("status");
         end
     endtask
 
