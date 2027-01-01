@@ -26,5 +26,5 @@ The script uses the repository's `ip/` catalog via relative path, builds with **
 openFPGALoader --fpga-part xc7a100tfgg484 --write-sram examples/pt-alpha-bd-counter-demo/bitstreams/pvla_counter_demo.bit
 ```
 
-See [`docs/PINOUT.md`](../../docs/PINOUT.md) for the reserved Bank A FT+ pin map (Bank B stays free) and the root [`README.md`](../../README.md) for PulseView installation and capture steps.
+See [`docs/PINOUT.md`](../../docs/PINOUT.md) for the reserved FT+ pin map (Bank A and Bank B `B3`–`B24`) and the root [`README.md`](../../README.md) for PulseView installation and capture steps.
 

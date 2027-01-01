@@ -8,7 +8,7 @@ No external jumper wires, no DDR3/MIG, and no USB-JTAG conflict — PVLA buffers
 
 > ### Bank A vs. Bank B Connector Rule
 > - **Bank A is reserved for the Ft+ (FT601) element.** Keep Bank A completely clear of any other user I/O when using PVLA.
-> - **Bank B remains completely free** for your own signals and other stacked Alchitry elements.
+> - **Bank B is mostly free, but pins B3 through B24 carry FT+ data lines while the FT+ is fitted.** Use `B27`–`B78` for your own signals and other stacked Alchitry elements.
 > - Onboard **USB-JTAG/UART** and **DDR3** also remain 100% free.
 > - See the full pin-by-pin table in [`docs/PINOUT.md`](../../docs/PINOUT.md).
 
@@ -112,7 +112,7 @@ To probe your own Lucid module instead of the demo counter, replace the `probe_b
 Tips:
 - Put the signals you want to inspect at **400 MS/s** on `D0..D3` (4-bit mode) and **200 MS/s** on `D0..D7` (8-bit mode).
 - All 16 bits are available at **100 / 50 / 25 / 10 MS/s**.
-- Keep your external I/O on **Bank B** (never Bank A, which belongs to the Ft+ board).
+- Keep your external I/O on **Bank B `B27`–`B78`** (never Bank A or Bank B `B3`–`B24`, which belong to the Ft+ board).
 
 ---
 
@@ -196,6 +196,6 @@ For multi-stage sequential triggers and pre-trigger depth tuning, see [`docs/TRI
 - **How `constraint/pvla_ft601_timing.acf` closes timing in plain `alchitry build`:**
   The trigger configuration registers (`lvl_val_r`, `lvl_care_r`, `edge_r`, `pw_min_r`, `pw_max_r`) are written over FT601 (`100 MHz ft_clk`) before `ARM` and held constant during capture in `samp_clk` (`200 MHz`). Bounding that real CDC path with `set_max_delay -datapath_only 8.000` lets default Alchitry Labs place/route close cleanly (`+0.140 ns` WNS on production Pt V2, `+0.028 ns` WNS on `PT_ALPHA`).
 - **Bank A pin conflict errors:**
-  Remove any user pin assignments on Bank A — Bank A is dedicated to the Ft+ FT601 bridge. Move user I/O to Bank B.
+  Remove any user pin assignments on Bank A — Bank A is dedicated to the Ft+ FT601 bridge. Move user I/O to Bank B `B27`–`B78`.
 - **Garbled data or no FT601 response on a first-batch Pt V2 (`PT_ALPHA`):**
   First-batch alpha Pt V2 boards swap `ft_data[0..13]` compared to production Pt V2. Switch `Constraints/ft_plus_v2.acf` to `constraint/ft_plus_v2_pt_alpha.acf` in `pvla_lucid_demo.alp` and set `#C_BOARD(0)`.
