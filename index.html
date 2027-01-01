@@ -608,7 +608,7 @@
               <rect x="28" y="64" width="142" height="96" rx="10" fill="var(--bg-subtle)" stroke="var(--c2)" stroke-width="2"/>
               <text x="99" y="96" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="600">Your FPGA Logic</text>
               <text x="99" y="116" text-anchor="middle" fill="var(--text-muted)" font-size="11">Counters, FSMs,</text>
-              <text x="99" y="132" text-anchor="middle" fill="var(--text-muted)" font-size="11">buses (Bank B free)</text>
+              <text x="99" y="132" text-anchor="middle" fill="var(--text-muted)" font-size="11">buses (B27–B78 I/O)</text>
               <line x1="170" y1="112" x2="218" y2="112" stroke="var(--text-muted)" stroke-width="2" marker-end="url(#arr1)"/>
               <text x="194" y="102" text-anchor="middle" fill="var(--text-muted)" font-size="10">probe_i[15:0]</text>
               <rect x="220" y="54" width="176" height="116" rx="10" fill="var(--bg-subtle)" stroke="var(--c0)" stroke-width="2"/>
@@ -621,7 +621,7 @@
               <rect x="434" y="68" width="104" height="88" rx="10" fill="var(--bg-elevated)" stroke="var(--border-strong)" stroke-width="1.5"/>
               <text x="486" y="100" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="600">FT601 I/F</text>
               <text x="486" y="118" text-anchor="middle" fill="var(--text-muted)" font-size="11">36 IOBUFs</text>
-              <text x="486" y="134" text-anchor="middle" fill="var(--text-muted)" font-size="11">Bank A (FT+)</text>
+              <text x="486" y="134" text-anchor="middle" fill="var(--text-muted)" font-size="11">FT+ (Banks A/B)</text>
               <line x1="538" y1="112" x2="594" y2="112" stroke="var(--c0)" stroke-width="2.5" marker-end="url(#arr1)"/>
               <text x="566" y="100" text-anchor="middle" fill="var(--text-muted)" font-size="10">USB3</text>
               <text x="566" y="128" text-anchor="middle" fill="var(--text-muted)" font-size="10">0403:601f</text>
@@ -897,11 +897,11 @@
           <text x="786" y="36" fill="var(--text-muted)" font-size="11">Free</text>
 
           <rect x="34" y="58" width="400" height="180" rx="10" fill="var(--danger-bg)" stroke="var(--danger)" stroke-width="2"/>
-          <text x="50" y="84" fill="var(--danger)" font-size="13" font-weight="700">BANK A CONNECTOR — RESERVED FOR FT+ (44 pins)</text>
-          <text x="50" y="106" fill="var(--text)" font-size="12">Keep Bank A completely clear of your own design I/O.</text>
+          <text x="50" y="84" fill="var(--danger)" font-size="13" font-weight="700">FT+ RESERVED PINS — BANK A + BANK B (44 pins)</text>
+          <text x="50" y="106" fill="var(--text)" font-size="12">Keep Bank A clear; ft_data[0..15] use Bank B B3–B24.</text>
           <text x="50" y="130" fill="var(--text-muted)" font-size="11">• ft_clk: H4 (Bank 35, 100 MHz MRCC)</text>
-          <text x="50" y="148" fill="var(--text-muted)" font-size="11">• ft_data[0..13]: AB13..AB16 (Bank 13)</text>
-          <text x="50" y="166" fill="var(--text-muted)" font-size="11">• ft_data[14..15], oe, rd, reset, wakeup (Bank 14)</text>
+          <text x="50" y="148" fill="var(--text-muted)" font-size="11">• Bank B ft_data[0..13]: AB13..AB16 (Bank 13)</text>
+          <text x="50" y="166" fill="var(--text-muted)" font-size="11">• ft_data[14..15] (Bank B); oe, rd, reset, wakeup (A)</text>
           <text x="50" y="184" fill="var(--text-muted)" font-size="11">• ft_data[16..31], ft_be[0..3], rxf, txe, wr (Bank 35)</text>
           <text x="50" y="210" fill="var(--text-muted)" font-size="11">IOSTANDARD: LVCMOS33 · 36 bidirectional IOBUFs</text>
 
@@ -919,7 +919,7 @@
           <rect x="660" y="58" width="186" height="180" rx="10" fill="var(--success-bg)" stroke="var(--success)" stroke-width="2"/>
           <text x="676" y="84" fill="var(--success)" font-size="13" font-weight="700">FREE FOR YOUR DESIGN</text>
           <text x="676" y="108" fill="var(--text)" font-size="12" font-weight="600">Bank B Connector</text>
-          <text x="676" y="126" fill="var(--text-muted)" font-size="11">All Bank B I/O &amp; stacked</text>
+          <text x="676" y="126" fill="var(--text-muted)" font-size="11">B27–B78 &amp; stacked</text>
           <text x="676" y="140" fill="var(--text-muted)" font-size="11">Alchitry elements free</text>
           <text x="676" y="166" fill="var(--text)" font-size="12" font-weight="600">DDR3 / MIG</text>
           <text x="676" y="184" fill="var(--text-muted)" font-size="11">Unused (BRAM only)</text>
@@ -927,6 +927,7 @@
           <text x="676" y="228" fill="var(--text-muted)" font-size="11">Untouched (0403:6010)</text>
         </svg>
       </div>
+      <p>Bank B is mostly free, but pins B3 through B24 carry FT+ data lines while the FT+ is fitted.</p>
 
       <div class="table-wrap">
         <table>
@@ -942,9 +943,9 @@
           </thead>
           <tbody>
             <tr><td><code>ft_clk</code></td><td><code>H4</code></td><td>Bank 35</td><td>Bank A (FT+)</td><td><span class="pill pill-danger">Reserved</span></td><td>FT601 100 MHz Sync 245 clock (MRCC)</td></tr>
-            <tr><td><code>ft_data[0..7]</code></td><td><code>AB13, AA13, AA11, AA10, AB12, AB11, Y14, W14</code></td><td>Bank 13</td><td>Bank A (FT+)</td><td><span class="pill pill-danger">Reserved</span></td><td>FT601 bidirectional data bus [7:0] (IOBUF)</td></tr>
-            <tr><td><code>ft_data[8..13]</code></td><td><code>AB15, AA15, W16, W15, AB17, AB16</code></td><td>Bank 13</td><td>Bank A (FT+)</td><td><span class="pill pill-danger">Reserved</span></td><td>FT601 bidirectional data bus [13:8] (IOBUF)</td></tr>
-            <tr><td><code>ft_data[14..15]</code></td><td><code>V19, V18</code></td><td>Bank 14</td><td>Bank A (FT+)</td><td><span class="pill pill-danger">Reserved</span></td><td>FT601 bidirectional data bus [15:14] (IOBUF)</td></tr>
+            <tr><td><code>ft_data[0..7]</code></td><td><code>AB13, AA13, AA11, AA10, AB12, AB11, Y14, W14</code></td><td>Bank 13</td><td>Bank B B3–B12 (FT+)</td><td><span class="pill pill-danger">Reserved</span></td><td>FT601 bidirectional data bus [7:0] (IOBUF)</td></tr>
+            <tr><td><code>ft_data[8..13]</code></td><td><code>AB15, AA15, W16, W15, AB17, AB16</code></td><td>Bank 13</td><td>Bank B B15–B23 (FT+)</td><td><span class="pill pill-danger">Reserved</span></td><td>FT601 bidirectional data bus [13:8] (IOBUF)</td></tr>
+            <tr><td><code>ft_data[14..15]</code></td><td><code>V19, V18</code></td><td>Bank 14</td><td>Bank B B22, B24 (FT+)</td><td><span class="pill pill-danger">Reserved</span></td><td>FT601 bidirectional data bus [15:14] (IOBUF)</td></tr>
             <tr><td><code>ft_data[16..31]</code></td><td><code>G4, H3, G3, P5, P4, P6, N5, M6, M5, L5, L4, K6, J6, E2, D2, M3</code></td><td>Bank 35</td><td>Bank A (FT+)</td><td><span class="pill pill-danger">Reserved</span></td><td>FT601 bidirectional data bus [31:16] (IOBUF)</td></tr>
             <tr><td><code>ft_be[0..3]</code></td><td><code>M2, M1, L1, F3</code></td><td>Bank 35</td><td>Bank A (FT+)</td><td><span class="pill pill-danger">Reserved</span></td><td>FT601 byte enables [3:0] (IOBUF)</td></tr>
             <tr><td><code>ft_rxf, ft_txe</code></td><td><code>N2, P2</code></td><td>Bank 35</td><td>Bank A (FT+)</td><td><span class="pill pill-danger">Reserved</span></td><td>FT601 RX FIFO empty / TX FIFO full flags</td></tr>
@@ -968,7 +969,7 @@
           <div class="step-num">1</div>
           <div>
             <strong>Seat the FT+ board on Pt V2 Bank A</strong>
-            <span>Mount the Alchitry FT+ (FT601) element on the Pt V2 A-bank connector. Keep Bank A clear of your own I/O; Bank B stays free for your design. Connect both USB cables (USB-JTAG <code>0403:6010</code> and FT601 USB3 <code>0403:601f</code>).</span>
+            <span>Mount the Alchitry FT+ (FT601) element on the Pt V2 A-bank connector. Keep Bank A clear of your own I/O. Bank B is mostly free, but pins B3 through B24 carry FT+ data lines while the FT+ is fitted. Connect both USB cables (USB-JTAG <code>0403:6010</code> and FT601 USB3 <code>0403:601f</code>).</span>
           </div>
         </li>
         <li>
@@ -1072,7 +1073,7 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger
         <div class="card">
           <div><span class="pill pill-ok">Available Now</span></div>
           <h3><a href="https://github.com/greg676/pvla/blob/main/docs/PINOUT.md">Reserved Pin Map (PINOUT.md)</a></h3>
-          <p>Complete 54-pin table from <code>pt_alpha_board.xdc</code> + Vivado <code>report_io</code> with Bank B free checklist.</p>
+          <p>Complete 54-pin table from <code>pt_alpha_board.xdc</code> + Vivado <code>report_io</code> showing reserved FT+ pins and free Bank B pins.</p>
         </div>
         <div class="card">
           <div><span class="pill pill-ok">Available Now</span></div>
@@ -1138,7 +1139,7 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger
         </div>
         <div class="faq-item">
           <strong>Which Alchitry connector does PVLA use?</strong>
-          <p>The FT+ (FT601) board sits on <strong>Bank A</strong> (44 pins reserved). Keep Bank A clear of your own I/O. <strong>Bank B</strong> stays completely free for your I/O and stacked boards.</p>
+          <p>The FT+ (FT601) board sits on <strong>Bank A</strong> (44 pins reserved in total: 28 on Bank A and 16 on Bank B). Keep Bank A clear of your own I/O. Bank B is mostly free, but pins B3 through B24 carry FT+ data lines while the FT+ is fitted. Use Bank B <code>B27</code>–<code>B78</code> for your I/O and stacked boards.</p>
         </div>
         <div class="faq-item">
           <strong>What boards are verified so far?</strong>
