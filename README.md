@@ -88,6 +88,7 @@ Choose the workflow that fits your project:
    - In your Block Design, add **PVLA** (`greg676:user:pvla:1.0`). Leave `C_INPUT_PATH = 1` (BD Fabric Probes) and `C_NUM_CH = 16` (`probe_i[15:0]` is permanently 16 bits wide; `C_NUM_CH` only sets the power-on default).
    - All 10 FT601 pins (including `ft_clk`) are grouped into one collapsible **`FT601`** bus interface (`greg676:interface:ft601:1.0`) promoted to a single external `/FT601` port. Wire up to 16 internal fabric signals to `pvla_0/probe_i[15:0]` (bit `n` = PulseView `Dn`), and add [`examples/pt-alpha-bd-counter-demo/constraints/pt_alpha_board.xdc`](examples/pt-alpha-bd-counter-demo/constraints/pt_alpha_board.xdc) (matches the `FT601_*` wrapper port names).
    - *Upgrading an existing BD:* run `update_ip_catalog -rebuild`, run `upgrade_ip`, remove the old loose `ft_*` ports, reconnect `pvla_0/FT601` as external `/FT601`, and update XDC port names to `FT601_*`.
+   - Full step-by-step instructions with Vivado screenshots: [Vivado IP User Guide](docs/VIVADO_GUIDE.md).
    - Set **Global** synthesis on your Block Design so all 36 FT601 `IOBUF`s remain bidirectional:
      ```tcl
      set_property synth_checkpoint_mode None [get_files your_bd.bd]
@@ -222,13 +223,14 @@ Full trigger & recipe reference: **[docs/TRIGGERING.md](docs/TRIGGERING.md)**.
 | [`drivers/libsigrok-pvla-gpl/`](drivers/libsigrok-pvla-gpl/) | Isolated **GPL-3.0-or-later** libsigrok + PulseView 0.4.2 overlay |
 | [`host/`](host/) | MIT Python CLI capture, loopback, and `.sr` exporter |
 | [`sim/`](sim/) | Icarus Verilog testbenches and packer golden checks |
-| [`docs/`](docs/) | [PINOUT.md](docs/PINOUT.md), [TRIGGERING.md](docs/TRIGGERING.md), [HARDWARE_SAFETY.md](docs/HARDWARE_SAFETY.md), [VIVADO_IP_WIZARD.md](docs/VIVADO_IP_WIZARD.md), [ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| [`docs/`](docs/) | [PINOUT.md](docs/PINOUT.md), [TRIGGERING.md](docs/TRIGGERING.md), [HARDWARE_SAFETY.md](docs/HARDWARE_SAFETY.md), [VIVADO_GUIDE.md](docs/VIVADO_GUIDE.md), [VIVADO_IP_WIZARD.md](docs/VIVADO_IP_WIZARD.md), [ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 
 ---
 
 ## Manuals
 
 - [Hardware Manual](docs/manuals/HARDWARE_MANUAL.md) — boards, FT+ connection, reserved pins, LEDs, SRAM loading
+- [Vivado IP User Guide](docs/VIVADO_GUIDE.md) — step-by-step Vivado 2025.2 walkthrough: IP catalog, wizard, block design with the single `FT601` bus, XDC, build, SRAM load, upgrade
 - [Firmware Manual](docs/manuals/FIRMWARE_MANUAL.md) — PVLA IP parameters, clocking, runtime modes, trigger, FT601 protocol
 - [Application Manual](docs/manuals/APPLICATION_MANUAL.md) — PulseView overlay install, Width & Prefill, triggers, CLI, host tools
 

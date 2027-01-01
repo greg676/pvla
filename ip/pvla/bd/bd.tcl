@@ -217,12 +217,18 @@ proc pvla_bd_autoconnect_i { cellpath } {
     set ft_intf [get_bd_intf_pins -quiet $cellpath/FT601]
     if {$ft_intf ne ""} {
       if {![pvla_bd_has_net $ft_intf]} {
+        # Only promote FT601 when no /FT601 port exists yet. While a saved BD
+        # is being read, post_config_ip runs before the saved interface nets
+        # are attached, so pvla_bd_has_net reports the pin as unconnected.
+        # Re-connecting then raises [BD 41-115] "Interface port FT601 already
+        # has a connection" and open_bd_design fails. An existing /FT601 port
+        # means the saved design (or the user) owns that connection.
         set ext_ft [get_bd_intf_ports -quiet /FT601]
         if {$ext_ft eq ""} {
           catch { set ext_ft [create_bd_intf_port -mode Master -vlnv greg676:interface:ft601_rtl:1.0 FT601] }
-        }
-        if {$ext_ft ne ""} {
-          catch { connect_bd_intf_net $ft_intf $ext_ft }
+          if {$ext_ft ne ""} {
+            catch { connect_bd_intf_net $ft_intf $ext_ft }
+          }
         }
       }
     } else {

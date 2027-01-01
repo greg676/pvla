@@ -297,6 +297,7 @@ For comparison, the routed reports of the BD counter demo project on gj-007 (Dec
 - [Hardware Manual](HARDWARE_MANUAL.md)
 - [Application Manual](APPLICATION_MANUAL.md)
 - [docs/ARCHITECTURE.md](../ARCHITECTURE.md)
+- [docs/VIVADO_GUIDE.md](../VIVADO_GUIDE.md) — step-by-step Vivado 2025.2 IP user guide
 - [docs/VIVADO_IP_WIZARD.md](../VIVADO_IP_WIZARD.md)
 - [docs/TRIGGERING.md](../TRIGGERING.md)
 - [ip/pvla/README.md](../../ip/pvla/README.md)
