@@ -31,7 +31,7 @@ The other two manuals are:
 |---|---|---|---|---|
 | First-batch Alchitry Pt V2 | `xc7a100tfgg484-2` | `PT_ALPHA` (`C_BOARD = 0`) | `AB13` | **Tested.** All PVLA bench captures were made on this board. |
 | Production Alchitry Pt V2 | `xc7a100tfgg484-2` | `PT_V2` (`C_BOARD = 1`) | `R14` | Pin map is in the repo (`ip/pvla/xdc/ftplus_ft601_pt_v2.xdc`), but **not hardware-tested** with PVLA. |
-| Alchitry Au V2 | `xc7a35tftg256-1` | `AU_V2` (`C_BOARD = 2`, the IP default) | `T8` | Earlier bring-up board. See [docs/HARDWARE_SAFETY.md](../HARDWARE_SAFETY.md). |
+| Alchitry Au V2 | `xc7a35tftg256-1` (Vivado IP) / `xc7a35tftg256-2` (Alchitry Labs) | `AU_V2` (`C_BOARD = 2`, the IP default) | `T8` | **Build-verified** (Vivado 2025.2 catalog IP & Alchitry Labs 2.0.64 Lucid, 36/36 IOBUFs, 0 `Place 30-120`); original 8-ch bench bring-up board. v1.0 runtime-switching bitstream not yet re-tested on Au V2 hardware. |
 
 The first-batch and production Pt V2 differ **only** in `ft_data[13:0]`. The control, byte-enable, clock, and `ft_data[31:14]` pins are the same. The full comparison is in [section 4](#4-reserved-pin-map).
 
@@ -41,7 +41,7 @@ Alchitry Labs names the first-batch pinout `PINOUT(PT_ALPHA)` and the production
 
 ## 2. What you need
 
-- An Alchitry Pt V2 (first-batch `PT_ALPHA` is the tested board).
+- An **Alchitry Pt V2** (first-batch `PT_ALPHA` is live-tested; production `PT_V2` is build-verified) or an **Alchitry Au V2** (`AU_V2`, build-verified in Vivado 2025.2 and Alchitry Labs 2.0.64).
 - An Alchitry FT+ (FT601, USB ID `0403:601f`) mounted on the **top side** of the Pt V2.
 - A USB cable from the Pt V2's onboard USB (USB-JTAG, `0403:6010`) to the PC, used to load bitstreams.
 - A USB 3 cable from the FT+ to the PC, used for captures.
@@ -52,7 +52,7 @@ PVLA does **not** use the DDR3 memory and does **not** use the USB-JTAG link for
 
 ## 3. The FT+ and the Bank A / Bank B connectors
 
-The Pt V2 has element connectors on its top side. In Alchitry naming, connector pins that start with **A** belong to the **Bank A** connector and pins that start with **B** belong to the **Bank B** connector.
+Both the Pt V2 and the Au V2 share the Alchitry V2 top-side element connectors: connector pins starting with **A** belong to **Bank A** (`A3`–`A78`, 52 pins) and pins starting with **B** belong to **Bank B** (`B3`–`B78`, 52 pins).
 
 The FT+ is a wide element. Alchitry's own FT+ constraint file (`ft_plus_v2.acf`, `SIDE(TOP)`) puts:
 
@@ -157,11 +157,13 @@ PVLA captures **internal** FPGA signals. You wire them to `probe_i[15:0]` inside
 
 ## 5. Clocks and reset
 
-| Signal | FPGA pin | Frequency | Use |
-|---|---|---|---|
-| `clk` | `W19` | 100 MHz | Board oscillator. PVLA uses it for the FT601 reset timing and the LED blink. |
-| `ft_clk` | `H4` | 100 MHz | Clock from the FT601. PVLA's single MMCM makes 100, 200, and 400 MHz from it. If `ft_clk` is missing, `led[1]` stays off. |
-| `rst_n` | `N15` | — | Reset button, active low. |
+| Signal | Pt V2 pin | Au V2 pin | Frequency | Use |
+|---|---|---|---|---|
+| `clk` | `W19` | `N14` | 100 MHz | Board oscillator. PVLA uses it for the FT601 reset timing and the LED blink. |
+| `ft_clk` | `H4` | `D4` | 100 MHz | Clock from the FT601. PVLA's single MMCM makes 100, 200, and 400 MHz from it. If `ft_clk` is missing, `led[1]` stays off. |
+| `rst_n` | `N15` | `P6` | — | Reset button, active low. |
+
+The full 54-pin Au V2 map (`Bank A A3–A42`, `Bank B B3–B24` FT+ reserved, `Bank B B27–B78` 36 pins free) is in [docs/PINOUT.md](../PINOUT.md#pvla-reserved-pin-map--alchitry-au-v2-au_v2).
 
 See the [Firmware Manual](FIRMWARE_MANUAL.md#3-clocking) for the clock tree.
 
@@ -169,13 +171,13 @@ See the [Firmware Manual](FIRMWARE_MANUAL.md#3-clocking) for the clock tree.
 
 The LED mapping is defined by the example tops ([`examples/pt-alpha-catalog-ip/rtl/pvla_pt_alpha_top.v`](../../examples/pt-alpha-catalog-ip/rtl/pvla_pt_alpha_top.v) and [`examples/pt-alpha-bd-counter-demo/rtl/pvla_led_id2.v`](../../examples/pt-alpha-bd-counter-demo/rtl/pvla_led_id2.v)). The IP itself has no LED ports; it provides `status_o[7:0]` and `mmcm_locked_o`.
 
-| LED | Pin | Meaning |
-|---|---|---|
-| `led[0]` | `P19` | **Blink ID 2**: 100 ms on, 100 ms off, 100 ms on, 500 ms off, repeating (800 ms cycle). This identifies the PVLA image. |
-| `led[1]` | `P20` | MMCM lock. Solid on when the FT601 clock is locked. |
-| `led[2]` | `T21` | Armed (`status_o[0]`). |
-| `led[3]` | `R19` | Triggered (`status_o[1]`). |
-| `led[4..7]` | `V22`, `U21`, `T20`, `W20` | Build version `4'b0001`, lowest bit on `led[4]`. So `led[4]` is on and `led[5..7]` are off. |
+| LED | Pt V2 Pin | Au V2 Pin | Meaning |
+|---|---|---|---|
+| `led[0]` | `P19` | `K13` | **Blink ID 2**: 100 ms on, 100 ms off, 100 ms on, 500 ms off, repeating (800 ms cycle). This identifies the PVLA image. |
+| `led[1]` | `P20` | `K12` | MMCM lock. Solid on when the FT601 clock is locked. |
+| `led[2]` | `T21` | `L14` | Armed (`status_o[0]`). |
+| `led[3]` | `R19` | `L13` | Triggered (`status_o[1]`). |
+| `led[4..7]` | `V22`, `U21`, `T20`, `W20` | `M15`, `M14`, `M12`, `P14` | Build version `4'b0001`, lowest bit on `led[4]`. So `led[4]` is on and `led[5..7]` are off. |
 
 ![LED blink-ID 2 timing waveform over two cycles, with led[1..7] states](../images/manuals/03-led-blink-id-2.png)
 
@@ -213,7 +215,11 @@ Prebuilt bitstreams are on the [v1.0.0 release](https://github.com/greg676/pvla/
 2. Load the bitstream into SRAM:
 
    ```bash
+   # Alchitry Pt V2 (xc7a100t)
    openFPGALoader --fpga-part xc7a100tfgg484 --write-sram pvla_counter_demo.bit
+
+   # Alchitry Au V2 (xc7a35t)
+   openFPGALoader -b alchitry_au --write-sram pvla_au_v2_top.bit
    ```
 
    Or use the repo helper, which refuses a non-`xc7a100t` JTAG device and refuses flash arguments:

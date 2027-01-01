@@ -15,6 +15,8 @@ No external jumper wires, no DDR3/MIG, and no USB-JTAG conflict — PVLA buffers
 > ### Production Pt V2 (`PINOUT(V2)`) vs. First-Batch Alpha (`PINOUT(PT_ALPHA)`)
 > This project defaults to Alchitry Labs' built-in `Constraints/ft_plus_v2.acf` (`PINOUT(V2)`, `ft_data[0] = R14`) for production **Alchitry Pt V2 100T** boards.
 > If you have a first-batch alpha board (`PT_ALPHA`, `ft_data[0] = AB13`), swap `Constraints/ft_plus_v2.acf` in `pvla_lucid_demo.alp` for the included `constraint/ft_plus_v2_pt_alpha.acf` (`PINOUT(PT_ALPHA)`), and set `#C_BOARD(0)` in `source/alchitry_top.luc`.
+>
+> **Alchitry Au V2 (`AU_V2`, `xc7a35tftg256-2`):** Open the included `pvla_lucid_demo_au_v2.alp` (`"board": "Alchitry Au V2"`), which uses Alchitry Labs' built-in `Constraints/ft_plus_v2.acf` (`ft_data[0] = T8`). Plain `alchitry build` passes timing cleanly (`WNS +0.322 ns`, `WHS +0.055 ns`, 36/36 IOBUFs, 0 `Place 30-120`).
 
 ---
 
