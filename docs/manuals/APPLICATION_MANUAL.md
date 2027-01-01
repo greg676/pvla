@@ -62,7 +62,7 @@ These commands come from [`drivers/libsigrok-pvla-gpl/README.md`](../../drivers/
    sudo udevadm control --reload-rules && sudo udevadm trigger
    ```
 
-   The rule matches only `0403:601f`, not the FT2232 JTAG device.
+   The rule matches the FT601 `0403:601f` and the Sipeed `359f` IDs (`359f:0300`, `359f:3000`, `359f:3031`, `359f:3032`). It does not match the FT2232 JTAG device `0403:6010`.
 
 5. Check that the driver sees the board:
 
@@ -306,7 +306,9 @@ Add `-l 3` to see the driver's `CFG stages=… immediate=… pct=… pre=… pos
 - In the BD counter demo, the counter is clocked by `ft_clk` (100 MHz), so at 16-bit @ 100 MS/s every sample is the previous one plus 1; at 8-bit @ 200 MS/s each value lasts 2 samples; at 4-bit @ 400 MS/s each value lasts 4 samples.
 - Stock decoders (Parallel, UART, I2C, SPI) can be added with **Add protocol decoder**. The overlay also includes a `pvla_counter` decoder.
 
-> [Diagram: Annotated capture: channels D0–D15, time axis, pre-trigger area, trigger marker, post-trigger area. Lucid, coming]
+![Schematic annotated capture with pre-trigger area, trigger marker, and post-trigger area](../images/manuals/09-annotated-capture.png)
+
+[Edit in Lucid](https://lucid.app/lucidchart/0864ea18-8d9c-4910-88c0-09b8d34ea6cf/edit) — page “9 Annotated capture”.
 
 ## 10. MIT Python host tools
 
