@@ -4,7 +4,7 @@ Open-source **internal FPGA logic analyzer** IP (`greg676:user:pvla:1.0`). Drop 
 
 ![Live PVLA capture in PulseView at 200 MHz with hardware trigger marker](docs/images/pvla-pulseview-live.png)
 
-- **Interactive Showcase, Implementation Slides & Tutorial:** [Open PVLA Showcase Page](https://cursor.com/canvas/store-afe37066-43f5-4bb7-adcc-9d10fef9cfd3/e8a6101f-b81d-478e-ac0b-06fea6bbca48)
+- **Interactive Showcase, Implementation Slides & Tutorial:** [Open PVLA Showcase Page](https://greg676.github.io/pvla/)
 - **Latest Release (Prebuilt Bitstreams & BD Demo Zip):** [PVLA v1.0.0](https://github.com/greg676/pvla/releases/tag/v1.0.0)
 - **Deep-Dive Guides:** [Reserved Pin Map (`docs/PINOUT.md`)](docs/PINOUT.md) • [Hardware Triggering (`docs/TRIGGERING.md`)](docs/TRIGGERING.md) • [Hardware Safety (`docs/HARDWARE_SAFETY.md`)](docs/HARDWARE_SAFETY.md)
 
