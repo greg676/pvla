@@ -102,3 +102,76 @@ Total constrained pins in the reference top: **54 pins** (46 required + 8 option
 
 > **Important Vivado Block Design note:** Always use **Global** synthesis (`set_property synth_checkpoint_mode None [get_files pvla_bd.bd]`) so Vivado keeps all **36 FT601 `IOBUF`** tristate cells (`ft_data[31:0]` + `ft_be[3:0]`) bidirectional. Out-of-context (OOC) BD runs collapse tristates into output-only `OBUF`s and break USB3 communication.
 
+---
+
+# PVLA Reserved Pin Map — Alchitry Au V2 (`AU_V2`)
+
+Every pin listed below is taken directly from [`examples/alchitry-au-v2/constraints/au_v2_board.xdc`](../examples/alchitry-au-v2/constraints/au_v2_board.xdc), [`ip/pvla/xdc/ftplus_ft601_au_v2.xdc`](../ip/pvla/xdc/ftplus_ft601_au_v2.xdc), and Alchitry Labs V2 2.0.64 (`AuV2Pin` + `Constraints/ft_plus_v2.acf`), and build-verified on `xc7a35tftg256-1` (Vivado 2025.2) and `xc7a35tftg256-2` (Alchitry Labs 2.0.64).
+
+## Au V2 Summary: Reserved vs. Free for Your Design
+
+| Resource / Connector | Status | Count | Notes |
+|---|---|---|---|
+| **Alchitry Bank A connector (`A3`–`A42`, FT+)** | **Reserved (Required)** | 28 pins | FT601 clock (`A41`), control, byte enables, and `ft_data[31:16]`. `A45`–`A78` (24 pins) are unused by the FT+ electrically, though physically under the Bank A header. |
+| **Alchitry Bank B connector (`B3`–`B24`, FT+)** | **Reserved (Required)** | 16 pins | Carries `ft_data[15:0]` per `ft_plus_v2.acf`. Do not assign user I/O to `B3`–`B24` while the FT+ is mounted. |
+| **Alchitry Bank B connector (`B27`–`B78`)** | **Free for your design** | 36 pins | Untouched by PVLA and the FT+ — available for your own I/O and stacked elements. |
+| **Onboard system (`clk`, `rst_n`)** | **Reserved (Required)** | 2 pins | `N14` (100 MHz oscillator) and `P6` (active-low reset). |
+| **Onboard LEDs (`led[0..7]`)** | **Optional Status** | 8 pins | `K13, K12, L14, L13, M15, M14, M12, P14`. Disconnect to reclaim. |
+| **DDR3 / MIG & USB-JTAG/UART** | **Free for your design** | 100% free | PVLA uses BRAM only (default 16 of 50 RAMB36 = 32% of Au V2 BRAM). |
+
+Total constrained pins in the Au V2 reference top: **54 pins** (46 required + 8 optional LEDs), all `LVCMOS33`.
+
+## Au V2 Complete Reserved Pin Table (All 54 Pins)
+
+### 1. Onboard System & Optional LEDs (10 pins)
+
+| Signal | FPGA Pin | Connector / Location | Dir / IOSTD | Purpose |
+|---|---|---|---|---|
+| `clk` | `N14` | Onboard (`CLOCK`) | IN / LVCMOS33 | 100 MHz board oscillator |
+| `rst_n` | `P6` | Onboard (`RESET`) | IN / LVCMOS33 | Active-low board reset button |
+| `led[0]` | `K13` | Onboard LED (Optional) | OUT / LVCMOS33 | Heartbeat ID 2 (2 quick blinks, 0.5 s off) |
+| `led[1]` | `K12` | Onboard LED (Optional) | OUT / LVCMOS33 | MMCM locked indicator |
+| `led[2]` | `L14` | Onboard LED (Optional) | OUT / LVCMOS33 | Capture armed indicator |
+| `led[3]` | `L13` | Onboard LED (Optional) | OUT / LVCMOS33 | Trigger fired indicator |
+| `led[4]` | `M15` | Onboard LED (Optional) | OUT / LVCMOS33 | Build version bit 0 |
+| `led[5]` | `M14` | Onboard LED (Optional) | OUT / LVCMOS33 | Build version bit 1 |
+| `led[6]` | `M12` | Onboard LED (Optional) | OUT / LVCMOS33 | Build version bit 2 |
+| `led[7]` | `P14` | Onboard LED (Optional) | OUT / LVCMOS33 | Build version bit 3 |
+
+### 2. FT601 Clock, Control & Byte Enables — Bank A (12 pins)
+
+| Signal | FPGA Pin | Connector Pin | Dir / IOSTD | Purpose |
+|---|---|---|---|---|
+| `ft_clk` | `D4` | `A41` | IN / LVCMOS33 | FT601 100 MHz Sync 245 FIFO clock |
+| `ft_wakeup` | `N6` | `A3` | OUT / LVCMOS33 (8 mA) | FT601 wakeup control |
+| `ft_oe` | `P9` | `A4` | OUT / LVCMOS33 (8 mA, FAST) | FT601 output enable (active low) |
+| `ft_reset` | `M6` | `A5` | OUT / LVCMOS33 (8 mA) | FT601 reset control |
+| `ft_rd` | `N9` | `A6` | OUT / LVCMOS33 (8 mA, FAST) | FT601 read strobe (active low) |
+| `ft_wr` | `J1` | `A9` | OUT / LVCMOS33 (8 mA, FAST) | FT601 write strobe (active low) |
+| `ft_rxf` | `L2` | `A10` | IN / LVCMOS33 | FT601 RX FIFO empty flag (active low) |
+| `ft_txe` | `L3` | `A12` | IN / LVCMOS33 | FT601 TX FIFO full flag (active low) |
+| `ft_be[0]` | `H1` | `A15` | INOUT / LVCMOS33 (IOBUF) | FT601 byte enable 0 |
+| `ft_be[1]` | `K3` | `A18` | INOUT / LVCMOS33 (IOBUF) | FT601 byte enable 1 |
+| `ft_be[2]` | `K2` | `A16` | INOUT / LVCMOS33 (IOBUF) | FT601 byte enable 2 |
+| `ft_be[3]` | `K1` | `A11` | INOUT / LVCMOS33 (IOBUF) | FT601 byte enable 3 |
+
+### 3. FT601 32-bit Bidirectional Data Bus — Bank B `B3`–`B24` & Bank A `A17`–`A42` (32 IOBUF pins)
+
+| Signal | FPGA Pin | Connector Pin | Signal | FPGA Pin | Connector Pin |
+|---|---|---|---|---|---|
+| `ft_data[0]` | `T8` | `B3` | `ft_data[16]` | `C4` | `A39` |
+| `ft_data[1]` | `T7` | `B5` | `ft_data[17]` | `E3` | `A42` |
+| `ft_data[2]` | `T10` | `B4` | `ft_data[18]` | `D3` | `A40` |
+| `ft_data[3]` | `T9` | `B6` | `ft_data[19]` | `G2` | `A35` |
+| `ft_data[4]` | `T5` | `B9` | `ft_data[20]` | `G1` | `A33` |
+| `ft_data[5]` | `R5` | `B11` | `ft_data[21]` | `J5` | `A36` |
+| `ft_data[6]` | `T12` | `B10` | `ft_data[22]` | `J4` | `A34` |
+| `ft_data[7]` | `R12` | `B12` | `ft_data[23]` | `G5` | `A29` |
+| `ft_data[8]` | `R7` | `B15` | `ft_data[24]` | `G4` | `A27` |
+| `ft_data[9]` | `R6` | `B17` | `ft_data[25]` | `H5` | `A30` |
+| `ft_data[10]` | `T13` | `B16` | `ft_data[26]` | `H4` | `A28` |
+| `ft_data[11]` | `R13` | `B18` | `ft_data[27]` | `F2` | `A23` |
+| `ft_data[12]` | `R8` | `B21` | `ft_data[28]` | `E1` | `A21` |
+| `ft_data[13]` | `P8` | `B23` | `ft_data[29]` | `J3` | `A24` |
+| `ft_data[14]` | `T15` | `B22` | `ft_data[30]` | `H3` | `A22` |
+| `ft_data[15]` | `T14` | `B24` | `ft_data[31]` | `H2` | `A17` |

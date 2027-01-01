@@ -1,4 +1,4 @@
-# PVLA — PulseView Logic Analyzer IP for Alchitry Pt V2
+# PVLA — PulseView Logic Analyzer IP for Alchitry Pt V2 & Au V2
 
 Open-source **internal FPGA logic analyzer** IP (`greg676:user:pvla:1.0`). Drop one Vivado catalog block into your design instead of a Xilinx ILA, wire up to 16 internal fabric signals into `probe_i[15:0]`, and capture live triggered waveforms in **PulseView** at up to **400 MS/s** over the Alchitry FT+ USB3 bridge — BRAM only, keeping DDR3/MIG and USB-JTAG completely free.
 
@@ -36,13 +36,17 @@ Switch capture width and sample rate **at runtime from PulseView** over FT601 `C
 
 - **Hardware triggers:** 1–4 sequential stages (`S0 → S3`), per-channel Ignore (`—`), Low (`0`), High (`1`), Rise (`↑`), Fall (`↓`), Any edge (`↕`), plus 16-bit pulse-width min/max (0–65,535 sample clocks) or single-click Hex/Dec pattern match.
 - **Circular pre-trigger BRAM:** Default 16 RAMB36 (64 KiB) with 0–100% configurable prefill and clean stop-on-capture.
-- **Small Artix-7 footprint (Vivado 2025.2, `xc7a100tfgg484-2`):** ~1,402 LUTs, ~1,709 FFs, 16 BRAM36, 1 MMCM, 36/36 FT601 `IOBUF`s, `WNS +0.066 ns` (runtime build) / `+0.178 ns` (BD demo), `WHS +0.059..+0.070 ns`, zero `Place 30-120`.
+- **Small Artix-7 footprint (Vivado 2025.2, 36/36 FT601 `IOBUF`s, zero `Place 30-120`):**
+  - **Alchitry Pt V2 (`xc7a100tfgg484-2`):** ~1,402 LUTs, ~1,709 FFs, 16/135 RAMB36, 1 MMCM, `WNS +0.066 ns` (runtime) / `+0.178 ns` (BD demo), `WHS +0.059..+0.070 ns`.
+  - **Alchitry Au V2 (`xc7a35tftg256-1`):** 1,372 LUTs (6.6%), 1,740 FFs (4.2%), 16/50 RAMB36 (32%), 1 MMCM, `WNS +0.003 ns`, `WHS +0.052 ns` (and `WNS +0.322 ns` / `WHS +0.055 ns` via Alchitry Labs on `xc7a35tftg256-2`).
 
 ---
 
 ## Hardware Needed (Bank A Reserved, Bank B Free)
 
-- **FPGA board:** First-batch **Alchitry Pt V2** (`PT_ALPHA`, `xc7a100tfgg484-2`, `ft_data[0] = AB13`). *(Production Pt V2 `PT_V2` with `DATA[0] = R14` uses a different Ft+ pinout.)*
+- **FPGA board (selectable via `C_BOARD`):**
+  - **Alchitry Pt V2** — first-batch `PT_ALPHA` (`C_BOARD=0`, `xc7a100tfgg484-2`, `ft_data[0] = AB13`, live silicon verified) or production `PT_V2` (`C_BOARD=1`, `ft_data[0] = R14`, build verified).
+  - **Alchitry Au V2** — `AU_V2` (`C_BOARD=2`, IP default, `xc7a35tftg256-1` / `-2`, `ft_data[0] = T8`, Vivado & Alchitry Labs build verified; earlier 8-ch bench bring-up board).
 - **USB3 bridge:** **Alchitry FT+** (FT601 Sync 245, USB ID `0403:601f`) mounted on the Pt V2 **A-bank connector**.
 - **Host:** Linux / NVIDIA Jetson Orin Nano (bench-verified). Standard x86_64 Linux is expected to work with the same overlay.
 
@@ -53,7 +57,7 @@ Switch capture width and sample rate **at runtime from PulseView** over FT601 `C
 | FT601 clock, 32-bit data, 4-bit BE, 7 ctrl | 44 pins (`H4`, `AB13..M3`, `M2..F3`, `N2..AB22`) | Banks 13, 14, 35 | **Reserved (Bank A / FT+)** |
 | Board oscillator & reset | `clk` (`W19`), `rst_n` (`N15`) | Bank 14 | **Reserved (Onboard)** |
 | Status LEDs | `led[0..7]` (`P19..W20`) | Bank 14 | **Optional** (user can free) |
-| Bank B connector, DDR3, USB-JTAG | All Bank B I/O, MIG, `0403:6010` | — | **Free for your design** |
+| Bank B connector (`B27`–`B78`), DDR3, USB-JTAG | Au V2: FT+ uses Bank A `A3`–`A42` (28 pins) + Bank B `B3`–`B24` (16 pins); `B27`–`B78` (36 pins), DDR3, and `0403:6010` remain free. See `docs/PINOUT.md` for both Pt V2 and Au V2. | — | **Free for your design** |
 
 Full 54-pin table: **[docs/PINOUT.md](docs/PINOUT.md)**.
 
@@ -72,7 +76,11 @@ Choose the workflow that fits your project:
    ```
 2. To build the complete working Block Design demo (`demo_signal_counter_0` → `pvla_0` + `pvla_led_id2_0`) in one command:
    ```bash
+   # Alchitry Pt V2 (PT_ALPHA) Block Design demo
    vivado -mode batch -source examples/pt-alpha-bd-counter-demo/tcl/build_demo.tcl
+
+   # Alchitry Au V2 (AU_V2, xc7a35tftg256-1) catalog-IP build
+   vivado -mode batch -source examples/alchitry-au-v2/tcl/build_au_v2_catalog.tcl
    ```
    This creates `examples/pt-alpha-bd-counter-demo/vivado_project/pvla_counter_demo.xpr` and `bitstreams/pvla_counter_demo.bit`.
 3. To drop PVLA into **your own** Vivado project:
@@ -86,13 +94,16 @@ Choose the workflow that fits your project:
 
 ### Path B: Alchitry Labs / Lucid HDL
 
-A dedicated Alchitry Labs (Lucid HDL) tutorial project is on the way in **[examples/alchitry-labs-lucid/TUTORIAL.md](examples/alchitry-labs-lucid/TUTORIAL.md)**.
+Open **[examples/alchitry-labs-lucid/TUTORIAL.md](examples/alchitry-labs-lucid/TUTORIAL.md)** for the complete Alchitry Labs 2 (Lucid V2) project:
+- `pvla_lucid_demo.alp` — **Alchitry Pt V2 100T** (default production `PINOUT(V2)`, plus included `constraint/ft_plus_v2_pt_alpha.acf` for first-batch `PT_ALPHA`).
+- `pvla_lucid_demo_au_v2.alp` — **Alchitry Au V2** (`xc7a35tftg256-2`, build-verified with plain `alchitry build`: `WNS +0.322 ns`, `WHS +0.055 ns`, 36/36 IOBUFs).
 
 ### Path C: Prebuilt Bitstreams (Fastest Smoke Test)
 
 Download ready-to-load bitstreams directly from **[Release v1.0.0](https://github.com/greg676/pvla/releases/tag/v1.0.0)**:
 - `pvla_counter_demo.bit` — Vivado BD demo with an external-to-IP internal fabric 16-bit counter wired to `probe_i[15:0]`.
-- `pvla_pt_alpha_runtime.bit` — Catalog IP example using the built-in self-test counter.
+- `pvla_pt_alpha_runtime.bit` — Pt V2 (`PT_ALPHA`) catalog IP example using the built-in self-test counter.
+- `pvla_au_v2_top.bit` — Alchitry Au V2 (`xc7a35tftg256-1`, `C_BOARD=2`) catalog IP bitstream (build-verified, WNS `+0.003 ns`, 36/36 IOBUFs).
 
 ---
 
@@ -101,7 +112,11 @@ Download ready-to-load bitstreams directly from **[Release v1.0.0](https://githu
 Always load bitstreams to **FPGA SRAM over JTAG** — **never flash / QSPI** (`--write-flash`, `.mcs`, or `write_cfgmem`). A power cycle cleanly restores the board. See [docs/HARDWARE_SAFETY.md](docs/HARDWARE_SAFETY.md).
 
 ```bash
+# Alchitry Pt V2 (xc7a100t)
 openFPGALoader --fpga-part xc7a100tfgg484 --write-sram pvla_counter_demo.bit
+
+# Alchitry Au V2 (xc7a35t)
+openFPGALoader -b alchitry_au --write-sram pvla_au_v2_top.bit
 ```
 
 Verify `led[0]` (`P19`) blinks the ID 2 pattern (2 quick blinks, 0.5 s off) and `led[1]` (`P20`) is solid ON (MMCM locked). Both USB devices (`0403:6010` JTAG and `0403:601f` FT601) should appear in `lsusb`.
@@ -167,13 +182,13 @@ Full trigger & recipe reference: **[docs/TRIGGERING.md](docs/TRIGGERING.md)**.
 
 ## LED Legend
 
-| LED | Pin (Bank 14) | Meaning |
-|---|---|---|
-| `led[0]` | `P19` | Heartbeat **ID 2**: 2 quick blinks (100 ms on/off/on), then 0.5 s off (800 ms cycle) |
-| `led[1]` | `P20` | MMCM locked (solid ON when `ft_clk` PLL is locked) |
-| `led[2]` | `T21` | Armed (waiting for hardware trigger) |
-| `led[3]` | `R19` | Triggered (capture fired / complete) |
-| `led[4..7]` | `V22, U21, T20, W20` | 4-bit build version (optional — disconnect `pvla_led_id2` to free LEDs) |
+| LED | Pt V2 Pin | Au V2 Pin | Meaning |
+|---|---|---|---|
+| `led[0]` | `P19` | `K13` | Heartbeat **ID 2**: 2 quick blinks (100 ms on/off/on), then 0.5 s off (800 ms cycle) |
+| `led[1]` | `P20` | `K12` | MMCM locked (solid ON when `ft_clk` PLL is locked) |
+| `led[2]` | `T21` | `L14` | Armed (waiting for hardware trigger) |
+| `led[3]` | `R19` | `L13` | Triggered (capture fired / complete) |
+| `led[4..7]` | `V22, U21, T20, W20` | `M15, M14, M12, P14` | 4-bit build version (optional — disconnect to free LEDs) |
 
 ---
 
@@ -201,7 +216,8 @@ Full trigger & recipe reference: **[docs/TRIGGERING.md](docs/TRIGGERING.md)**.
 | [`ip/`](ip/) | Vivado catalog IP (`greg676:user:pvla:1.0`), RTL, IP wizard, XDCs |
 | [`examples/pt-alpha-bd-counter-demo/`](examples/pt-alpha-bd-counter-demo/) | Self-contained Vivado 2025.2 Block Design demo (`demo_signal_counter_0` → `pvla_0`) |
 | [`examples/pt-alpha-catalog-ip/`](examples/pt-alpha-catalog-ip/) | First-batch Pt V2 (`PT_ALPHA`) RTL-top catalog-IP example & constraints |
-| [`examples/alchitry-au-v2/`](examples/alchitry-au-v2/) | Alchitry Au V2 bring-up example |
+| [`examples/alchitry-au-v2/`](examples/alchitry-au-v2/) | Alchitry Au V2 (`xc7a35tftg256-1`) catalog-IP example, constraints & build script |
+| [`examples/alchitry-labs-lucid/`](examples/alchitry-labs-lucid/) | Alchitry Labs 2 (Lucid V2) tutorial for Pt V2 (`pvla_lucid_demo.alp`) and Au V2 (`pvla_lucid_demo_au_v2.alp`) |
 | [`drivers/libsigrok-pvla-gpl/`](drivers/libsigrok-pvla-gpl/) | Isolated **GPL-3.0-or-later** libsigrok + PulseView 0.4.2 overlay |
 | [`host/`](host/) | MIT Python CLI capture, loopback, and `.sr` exporter |
 | [`sim/`](sim/) | Icarus Verilog testbenches and packer golden checks |

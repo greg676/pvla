@@ -64,7 +64,8 @@ set_property -dict [list \
   CONFIG.C_SAMPLE_CLK_SRC  {0} \
   CONFIG.C_INPUT_PATH      {0} \
   CONFIG.C_PAD_MODE        {0} \
-  CONFIG.C_PRETRIG_SAMPLES {4096} \
+  CONFIG.C_PRETRIG_BRAM    {16} \
+  CONFIG.C_PRETRIG_SAMPLES {65536} \
   CONFIG.C_PHY             $pvla_phy \
   CONFIG.C_BOARD           $pvla_board \
   CONFIG.C_HAS_AXI         $pvla_has_axi \

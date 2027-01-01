@@ -275,10 +275,10 @@ The screenshots in [`docs/media/pvla-bd-tutorial/`](../../docs/media/pvla-bd-tut
 
 An Alchitry Labs project written in Lucid is in [`examples/alchitry-labs-lucid/`](../../examples/alchitry-labs-lucid/), with a walkthrough in [`examples/alchitry-labs-lucid/TUTORIAL.md`](../../examples/alchitry-labs-lucid/TUTORIAL.md). It instantiates the PVLA Verilog sources from a Lucid top module (`alchitry_top.luc`) and feeds `probe_i` with a demo counter, a small state machine, a strobe, and a slow square wave.
 
-1. Open `examples/alchitry-labs-lucid/pvla_lucid_demo.alp` in Alchitry Labs 2.
+1. Open `examples/alchitry-labs-lucid/pvla_lucid_demo.alp` (Alchitry Pt V2 100T) or `examples/alchitry-labs-lucid/pvla_lucid_demo_au_v2.alp` (Alchitry Au V2) in Alchitry Labs 2.
 2. Check the FT+ constraint for your board. The project defaults to the Labs file `Constraints/ft_plus_v2.acf` (`PINOUT(V2)`, `ft_data[0] = R14`), which is the **production** Pt V2 map. For the tested first-batch board, replace that constraint with `constraint/ft_plus_v2_pt_alpha.acf` (`PINOUT(PT_ALPHA)`, `ft_data[0] = AB13`) and set `#C_BOARD(0)` in `source/alchitry_top.luc`. The checked-in Lucid top sets `#C_BOARD(1)`.
 3. Wire your internal signals to `probe_i` in `alchitry_top.luc`, and keep an LED blink ID.
-4. Build. The tutorial says a plain Alchitry Labs build now closes timing: WNS +0.140 ns and WHS +0.060 ns on the production pinout, and WNS +0.028 ns and WHS +0.089 ns on `PT_ALPHA`, with 36/36 FT601 IOBUFs. `tcl/build_vivado.tcl` is an optional extra pass. Those tutorial numbers were not re-measured for this manual.
+4. Build. Plain Alchitry Labs builds close timing with 36/36 FT601 IOBUFs and zero `Place 30-120`: WNS +0.140 ns / WHS +0.060 ns on production Pt V2, WNS +0.028 ns / WHS +0.089 ns on `PT_ALPHA`, and WNS +0.322 ns / WHS +0.055 ns on **Alchitry Au V2** (`xc7a35tftg256-2`). `tcl/build_vivado.tcl` is an optional extra pass.
 5. Load the `.bit` to SRAM only. See the [Hardware Manual](HARDWARE_MANUAL.md#9-loading-a-bitstream-sram-only).
 
 ## 10. Timing and resources
@@ -286,6 +286,11 @@ An Alchitry Labs project written in Lucid is in [`examples/alchitry-labs-lucid/`
 The root README reports, for Vivado 2025.2 on `xc7a100tfgg484-2`: about 1,402 LUTs, about 1,709 flip-flops, 16 RAMB36, 1 MMCM, 36/36 FT601 `IOBUF`s, WNS +0.066 ns (runtime build) and +0.178 ns (BD demo), WHS +0.059 to +0.070 ns, and no `Place 30-120`.
 
 For comparison, the routed reports of the BD counter demo project on gj-007 (December 26, 2026) show WNS +0.086 ns, WHS +0.063 ns, 1,333 LUTs, 1,676 registers, 16 RAMB36, and 1 MMCM. Numbers vary slightly between builds.
+
+**Alchitry Au V2 (`xc7a35tftg256-1`, Vivado 2025.2 catalog IP, `examples/alchitry-au-v2/tcl/build_au_v2_catalog.tcl`):**
+- **Timing:** WNS `+0.003 ns`, WHS `+0.052 ns`, WPWS `+0.345 ns` — 0 failing endpoints across all clock domains including 400 MHz (`c2` `+0.266 ns`, `c2 -> c1` `+0.098 ns`), 200 MHz (`c1` `+0.003 ns`), and 100 MHz FT601 (`ft_clk` `+0.094 ns`).
+- **IOBUFs & Placement:** `36 / 36` FT601 `IOBUF`s, 0 `Place 30-120`.
+- **Utilization:** `1,372 / 20,800` LUTs (6.60%), `1,740 / 41,600` FFs (4.18%), `16 / 50` RAMB36 (32.00%), `1 / 5` MMCM.
 
 ## 11. Related documents
 

@@ -188,6 +188,7 @@ module pvla_capture #(
     (* ASYNC_REG = "TRUE" *) reg [1:0] rd_s1, rd_s2;
     reg [31:0] pre_samp_s;
     reg [31:0] post_samp_s;
+    reg [31:0] post_add_s;
     reg [15:0] pre_words_s;
     reg [15:0] post_words_s;
 
@@ -202,9 +203,9 @@ module pvla_capture #(
     wire [31:0] pre_sh   = mode_4bit  ? {3'd0, pre_samp_s[31:3]} :
                            mode_16bit ? {1'd0, pre_samp_s[31:1]} :
                                         {2'd0, pre_samp_s[31:2]};
-    wire [31:0] post_sh  = mode_4bit  ? {3'd0, post_add[31:3]} :
-                           mode_16bit ? {1'd0, post_add[31:1]} :
-                                        {2'd0, post_add[31:2]};
+    wire [31:0] post_sh  = mode_4bit  ? {3'd0, post_add_s[31:3]} :
+                           mode_16bit ? {1'd0, post_add_s[31:1]} :
+                                        {2'd0, post_add_s[31:2]};
     wire [15:0] pre_words_w  = imm_s[1] ? 16'd0 :
                                (pre_sh[31:16] != 16'd0) ? 16'hFFFF : pre_sh[15:0];
     wire [15:0] post_words_w = (post_sh[31:16] != 16'd0) ? 16'hFFFF : post_sh[15:0];
@@ -219,6 +220,7 @@ module pvla_capture #(
         rd_s2        <= rd_s1;
         pre_samp_s   <= pre_samp_r;
         post_samp_s  <= post_samp_r;
+        post_add_s   <= post_add;
         pre_words_s  <= pre_words_w;
         post_words_s <= post_words_w;
     end
