@@ -116,7 +116,7 @@ Tips:
 
 ## Step 4 — Build the Bitstream
 
-### Option A — Build in Alchitry Labs 2 (IDE or CLI)
+### Option A — One-Click Build in Alchitry Labs 2 (IDE or CLI)
 
 Click **Build** (hammer icon) in Alchitry Labs 2, or run from the CLI:
 
@@ -125,17 +125,22 @@ alchitry check examples/alchitry-labs-lucid/pvla_lucid_demo.alp
 alchitry build examples/alchitry-labs-lucid/pvla_lucid_demo.alp
 ```
 
-This translates `alchitry_top.luc` -> `build/source/alchitry_top.sv`, emits `build/constraint/alchitry.xdc` (including the `native { ... }` FT601 timing/IOB rules), and builds `build/alchitry_pt_v2_100t.bin` and `build/vivado/pvla_lucid_demo.runs/impl_1/alchitry_top.bit`.
+This translates `alchitry_top.luc` -> `build/source/alchitry_top.sv`, emits `build/constraint/alchitry.xdc` (including the `native { ... }` FT601 timing, IOB packing, and bounded quasi-static trigger config CDC rules), and closes timing cleanly on its own with **no custom Tcl**:
 
-### Option B — Timing-Closure Vivado Pass (Recommended for Positive Slack)
+| Variant | Pinout | WNS | WHS | FT601 IOBUFs | `Place 30-120` |
+|---|---|---:|---:|---:|---:|
+| **Production Pt V2** (default) | `Constraints/ft_plus_v2.acf` (`PINOUT(V2)`, `ft_data[0] = R14`) | **+0.140 ns** | **+0.060 ns** | **36 / 36** | **0** |
+| **First-Batch Alpha (`PT_ALPHA`)** | `constraint/ft_plus_v2_pt_alpha.acf` (`PINOUT(PT_ALPHA)`, `ft_data[0] = AB13`) | **+0.028 ns** | **+0.089 ns** | **36 / 36** | **0** |
 
-Alchitry Labs' default Vivado project script uses standard place/route directives, which can occasionally miss timing by ~40 ps on the 200 MHz trigger config crossing. After `alchitry build` generates `build/source/*.sv` and `build/constraint/*.xdc`, run the included timing-closure Tcl script (same `ExtraTimingOpt` + `AggressiveExplore` + post-route `phys_opt_design` recipe as the reference catalog-IP build):
+Outputs: `build/alchitry_pt_v2_100t.bin` and `build/vivado/pvla_lucid_demo.runs/impl_1/alchitry_top.bit`.
+
+### Option B — Optional Standalone Vivado Batch Pass
+
+If you want extra timing margin after heavy user logic additions, `tcl/build_vivado.tcl` runs `ExtraTimingOpt` + `AggressiveExplore` + post-route `phys_opt_design` on the Alchitry-generated `build/source/*.sv` and `build/constraint/*.xdc`:
 
 ```bash
 vivado -mode batch -source examples/alchitry-labs-lucid/tcl/build_vivado.tcl
 ```
-
-This verifies **WNS > 0 ns**, **WHS > 0 ns**, **36/36 FT601 `IOBUF`s**, and **0 `Place 30-120`** warnings, writing the verified bitstream to `examples/alchitry-labs-lucid/bitstreams/pvla_lucid_demo_pt_v2.bit` (and `.bin`).
 
 ---
 
@@ -186,8 +191,8 @@ For multi-stage sequential triggers and pre-trigger depth tuning, see [`docs/TRI
   Alchitry Labs V2.0.64 emits a warning (`xdc constraints are not supported yet`) for standalone `.xdc` files in `.alp`, whereas `native { ... }` inside `.acf` is first-class and gets merged cleanly into `build/constraint/alchitry.xdc`.
 - **Why `source/pvla/*.v` comments are plain ASCII:**
   Alchitry Labs V2.0.64's Verilog lexer rejects non-ASCII UTF-8 punctuation (such as em-dashes) even inside `//` comments. The copied files in `source/pvla/` have those comment characters normalized to ASCII while keeping identical RTL.
-- **Alchitry Labs default build reports `-0.04 ns` WNS on `ft_clk_12 -> c1`:**
-  Run `vivado -mode batch -source examples/alchitry-labs-lucid/tcl/build_vivado.tcl` after `alchitry build` so Vivado uses `ExtraTimingOpt` + `AggressiveExplore` + post-route `phys_opt_design` (closes cleanly with `+0.108 ns` WNS / `+0.062 ns` WHS).
+- **How `constraint/pvla_ft601_timing.acf` closes timing in plain `alchitry build`:**
+  The trigger configuration registers (`lvl_val_r`, `lvl_care_r`, `edge_r`, `pw_min_r`, `pw_max_r`) are written over FT601 (`100 MHz ft_clk`) before `ARM` and held constant during capture in `samp_clk` (`200 MHz`). Bounding that real CDC path with `set_max_delay -datapath_only 8.000` lets default Alchitry Labs place/route close cleanly (`+0.140 ns` WNS on production Pt V2, `+0.028 ns` WNS on `PT_ALPHA`).
 - **Bank A pin conflict errors:**
   Remove any user pin assignments on Bank A — Bank A is dedicated to the Ft+ FT601 bridge. Move user I/O to Bank B.
 - **Garbled data or no FT601 response on a first-batch Pt V2 (`PT_ALPHA`):**

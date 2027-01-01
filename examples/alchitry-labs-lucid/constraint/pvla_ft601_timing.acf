@@ -1,4 +1,5 @@
-// PVLA FT601 I/O timing, electrical properties, and IOB packing for Alchitry Pt V2.
+// PVLA FT601 I/O timing, electrical properties, IOB packing, and quasi-static
+// config CDC bounds for Alchitry Pt V2.
 // Uses a native XDC block so Alchitry Labs emits these directly into build/constraint/alchitry.xdc.
 // Queries [get_clocks -of_objects [get_ports ft_clk]] so it matches Alchitry's generated clock name.
 
@@ -17,6 +18,11 @@ set_output_delay -clock $ft_clk_obj -min -0.100 [get_ports {ft_oe ft_rd ft_wr ft
 set_false_path -from [get_ports rst_n]
 set_false_path -to [get_ports ft_reset]
 set_false_path -to [get_ports ft_wakeup]
+
+# Quasi-static trigger config registers are written over FT601 (100 MHz ft_clk)
+# before ARM and held constant throughout capture in the 200 MHz samp_clk domain.
+# Bound this real ft_clk -> samp_clk CDC path cleanly instead of forcing 5 ns inter-clock skew.
+set_max_delay -quiet -datapath_only 8.000     -from [get_cells -hier -quiet -regexp {.*(lvl_val_r|lvl_care_r|edge_r|pw_min_r|pw_max_r)_reg.*}]     -to   [get_cells -hier -quiet -regexp {.*u_trig/.*}]
 
 # T (tristate) is a protocol false path; keep input FFs in fabric (7-series ZHOLD)
 # and pack output FFs into IOBs for 0.900 ns FT601 output timing.
