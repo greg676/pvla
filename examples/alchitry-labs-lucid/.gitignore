@@ -1,0 +1,10 @@
+build/
+.*.lock
+*.jou
+*.log
+*.str
+.Xil/
+vivado_project_*/
+bitstreams/*.bit
+bitstreams/*.bin
+bitstreams/*.ltx
