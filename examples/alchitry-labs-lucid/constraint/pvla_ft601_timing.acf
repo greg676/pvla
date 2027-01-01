@@ -1,0 +1,36 @@
+// PVLA FT601 I/O timing, electrical properties, and IOB packing for Alchitry Pt V2.
+// Uses a native XDC block so Alchitry Labs emits these directly into build/constraint/alchitry.xdc.
+// Queries [get_clocks -of_objects [get_ports ft_clk]] so it matches Alchitry's generated clock name.
+
+native {
+set_property SLEW FAST [get_ports {ft_data[*] ft_be[*] ft_oe ft_rd ft_wr}]
+set_property DRIVE 8   [get_ports {ft_data[*] ft_be[*] ft_oe ft_rd ft_wr ft_reset ft_wakeup}]
+
+set ft_clk_obj [get_clocks -of_objects [get_ports ft_clk]]
+
+# DS_FT600Q-FT601Q AC + ~0.4 ns Ft+ connector; 0.900 ns packed-IOB output budget.
+set_input_delay  -clock $ft_clk_obj -max 7.400 [get_ports {ft_data[*] ft_be[*] ft_rxf ft_txe}]
+set_input_delay  -clock $ft_clk_obj -min 0.600 [get_ports {ft_data[*] ft_be[*] ft_rxf ft_txe}]
+set_output_delay -clock $ft_clk_obj -max 0.900 [get_ports {ft_oe ft_rd ft_wr ft_data[*] ft_be[*]}]
+set_output_delay -clock $ft_clk_obj -min -0.100 [get_ports {ft_oe ft_rd ft_wr ft_data[*] ft_be[*]}]
+
+set_false_path -from [get_ports rst_n]
+set_false_path -to [get_ports ft_reset]
+set_false_path -to [get_ports ft_wakeup]
+
+# T (tristate) is a protocol false path; keep input FFs in fabric (7-series ZHOLD)
+# and pack output FFs into IOBs for 0.900 ns FT601 output timing.
+set_false_path -quiet -to [get_pins -quiet -hier -filter {REF_PIN_NAME == T}]
+set_false_path -quiet -from [get_cells -quiet -hier -regexp {.*data_oe_r_reg.*}] -to [get_ports {ft_data[*] ft_be[*]}]
+
+set_property -quiet IOB FALSE [get_cells -hier -quiet -filter {NAME =~ *rxf_r_reg}]
+set_property -quiet IOB FALSE [get_cells -hier -quiet -filter {NAME =~ *txe_r_reg}]
+set_property -quiet IOB FALSE [get_cells -hier -quiet -filter {NAME =~ *data_i_r_reg*}]
+set_property -quiet IOB FALSE [get_cells -hier -quiet -filter {NAME =~ *be_i_r_reg*}]
+set_property -quiet IOB TRUE  [get_cells -hier -quiet -filter {NAME =~ *oe_n_r_reg}]
+set_property -quiet IOB TRUE  [get_cells -hier -quiet -filter {NAME =~ *rd_n_r_reg}]
+set_property -quiet IOB TRUE  [get_cells -hier -quiet -filter {NAME =~ *wr_n_r_reg}]
+set_property -quiet IOB TRUE  [get_cells -hier -quiet -filter {NAME =~ *data_oe_r_reg*}]
+set_property -quiet IOB TRUE  [get_cells -hier -quiet -filter {NAME =~ *data_o_r_reg*}]
+set_property -quiet IOB TRUE  [get_cells -hier -quiet -filter {NAME =~ *be_o_r_reg*}]
+}
